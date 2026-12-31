@@ -71,6 +71,7 @@ Item {
     Switch { visible: heading.switches; on: heading.on; anchors { right: parent.right; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter } onPressed: heading.flipped() }
   }
   component Rows: ListView {
+    id: rows
     property int most: 8
     width: parent.width
     height: Math.min(contentHeight, Style.space(38) * most)
@@ -78,6 +79,7 @@ Item {
     interactive: contentHeight > height
     boundsBehavior: Flickable.StopAtBounds
     cacheBuffer: Style.space(400)
+    Wheel { area: rows }
   }
   component Small: Label { x: Style.space(12); opacity: Meridian.soft; font { pixelSize: Style.font.bodySmall; weight: Font.Medium } }
 

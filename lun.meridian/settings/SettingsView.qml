@@ -32,6 +32,8 @@ Item {
     keys.forceActiveFocus()
     Qt.callLater(begin)
   }
+  // Asked for while it is open already.
+  Connections { target: Meridian; enabled: view.active; function onPageChanged() { if (Meridian.page) view.shown() } }
   function turn(to, name) { Meridian.cursor = null; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
   // At the top, or at the one setting that was asked for.
   property string spot: ""
@@ -40,6 +42,7 @@ Item {
     var found = null
     scroll.contentY = 0
     for (var i = 0; spot && i < rows.count; i++) { var group = rows.itemAt(i); if (group) found = group.named(spot) || found }
+    if (spot && special.item && special.item.place) found = special.item.place(spot) || found
     if (found) { reveal(found, true); unlit.restart() }
   }
   function reveal(item, middle) {
@@ -50,7 +53,7 @@ Item {
     else if (at.y + item.height > scroll.contentY + scroll.height - margin) scroll.contentY = Util.clamp(at.y + item.height - scroll.height + margin, 0, most)
   }
   function inside(item) { for (var up = item; up; up = up.parent) if (up === scroll.contentItem) return true; return false }
-  Connections { target: Meridian; enabled: view.active; function onCursorChanged() { if (Meridian.cursor && !scroll.moving) view.reveal(Meridian.cursor) } function onRest() { keys.forceActiveFocus() } }
+  Connections { target: Meridian; enabled: view.active; function onCursorChanged() { if (Meridian.cursor && !scroll.moving && !wheel.gliding) view.reveal(Meridian.cursor) } function onRest() { keys.forceActiveFocus() } }
 
   readonly property var here: Object.keys(Model.SHAPE).filter(function(name) { return Model.SHAPE[name].on.split("/")[0] === view.page })
   readonly property bool changedHere: here.some(function(name) { return Prefs.changed(name) })
@@ -89,6 +92,7 @@ Item {
       anchors { left: parent.left; leftMargin: Style.space(14); top: search.bottom; topMargin: Style.space(8); bottom: feet.top; bottomMargin: Style.space(6) }
       width: view.side - Style.space(14)
       contentHeight: names.height
+      Wheel { area: list }
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       Column {
@@ -169,6 +173,7 @@ Item {
       id: scroll
       anchors { left: title.left; leftMargin: -Style.space(10); right: parent.right; rightMargin: view.inset - Style.space(10); top: about.bottom; topMargin: Style.space(14); bottom: parent.bottom; bottomMargin: 1 }
       contentHeight: content.height + Style.space(22)
+      Wheel { id: wheel; area: scroll }
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       Column {

@@ -33,6 +33,7 @@ Column {
     height: Style.space(276)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    Wheel { area: list }
     model: page.shown
     delegate: Press {
       id: face

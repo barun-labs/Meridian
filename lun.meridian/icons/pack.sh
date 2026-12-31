@@ -98,7 +98,9 @@ find_() {
     /^@/ { place[substr($1, 2)] = $2; next }
     { name = tolower($1); for (i = 1; i <= many; i++) if (!index(name, word[i])) next
       path = place[$2] $1 "." $3
-      if (!seen[path]++) printf "%03d\t%s\n", length(name) + (index(name, word[1]) == 1 ? 0 : 20), path }' "${files[@]}" | sort -s -k1,1 | cut -f2 | head -120
+      # The light and dark twins of a pack draw their apps alike.
+      twin = path; sub(/[-_ ]([Dd]ark|[Ll]ight)\//, "/", twin)
+      if (!seen[twin]++) printf "%03d\t%s\n", length(name) + (index(name, word[1]) == 1 ? 0 : 20), path }' "${files[@]}" | sort -s -k1,1 | cut -f2 | head -120
 }
 
 case ${1:-} in

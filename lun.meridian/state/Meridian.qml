@@ -213,10 +213,11 @@ Singleton {
 
   // A picture, by the desktop's own file window. That one takes the keyboard, so the
   // settings step aside and come back to `page` with what was picked.
-  function choosePicture(title, page, take) {
+  function choosePicture(title, page, take, spot) {
     if (picker.running) return
     if (current) current.close()
     picker.page = page
+    picker.spot = spot || ""
     picker.take = take
     picker.command = ["omarchy-file-select", "--title", title, "--extensions", "svg png webp jpg jpeg"]
     picker.running = true
@@ -225,12 +226,13 @@ Singleton {
   Process {
     id: picker
     property string page
+    property string spot
     property var take
     stdout: StdioCollector { id: picked }
     onExited: {
       var file = picked.text.split("\n")[0]
       if (file) take(file)
-      root.openAt("settings", page)
+      root.openAt("settings", page, spot)
     }
   }
   // The colour under a click anywhere on the screen, for a setting.

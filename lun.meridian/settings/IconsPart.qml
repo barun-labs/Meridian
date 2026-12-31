@@ -134,7 +134,9 @@ Column {
   Heading { text: page.strings.t("icons.own") }
   AppPicker { visible: !page.app; width: page.width; strings: page.strings; first: page.own; onChosen: function(id) { page.ask(id); clear(); Meridian.rest() } }
   Label { visible: !page.app; width: page.width; topPadding: Style.space(4); wrapMode: Text.WordWrap; text: page.strings.t(page.own.length ? "icons.own.some" : "icons.own.none"); opacity: Meridian.soft; font.pixelSize: Style.font.bodySmall }
+  function place(spot) { if (spot.indexOf("app:")) return null; ask(spot.slice(4)); return one }
   Column {
+    id: one
     visible: page.app !== ""
     width: page.width
     spacing: Style.space(8)
@@ -147,7 +149,7 @@ Column {
         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
         spacing: Style.space(8)
         Button_ { visible: !!Prefs.appIcons[page.app]; text: page.strings.t("icons.own.back"); onPressed: page.give("") }
-        Button_ { text: page.strings.t("icons.own.file"); onPressed: { var app = page.app; Meridian.choosePicture(page.strings.t("icons.own.choose"), "icons", function(file) { var next = Object.assign({}, Prefs.appIcons); next[app] = file; Prefs.put("appIcons", next) }) } }
+        Button_ { text: page.strings.t("icons.own.file"); onPressed: { var app = page.app; Meridian.choosePicture(page.strings.t("icons.own.choose"), "icons", function(file) { var next = Object.assign({}, Prefs.appIcons); next[app] = file; Prefs.put("appIcons", next) }, "app:" + app) } }
         Button_ { text: page.strings.t("icons.own.done"); onPressed: page.app = "" }
       }
     }
