@@ -4,96 +4,223 @@ import qs.Commons as Commons
 import "../kit"
 import "../state"
 import "../model/Icons.js" as Icons
+import "../model/Pages.js" as Pages
+import "../model/Settings.js" as Model
 
-// The settings: its pages on the left, one of them on the right. There is nothing to
-// confirm. What is chosen is on the screen at once, behind this card.
+// The settings: its pages on the left, one of them on the right, and a search through all
+// of them. There is nothing to confirm. What is chosen is on the screen at once, behind
+// this card, and Ctrl+Z takes it back.
 Item {
   id: view
   required property var host
   required property bool active
   readonly property var strings: host.strings
-  readonly property var pages: [["look", Icons.letters], ["logo", Icons.mark], ["bar", Icons.bar], ["cities", Icons.city]]
-  property string page: "look"
-  readonly property int side: Style.space(178)
-  readonly property int inset: Style.space(24)
-  implicitWidth: Style.space(730)
-  implicitHeight: Style.space(508)
+  property string page: "looks"
+  readonly property int side: Style.space(212)
+  readonly property int inset: Style.space(28)
+  readonly property bool searching: search.text.trim() !== ""
+  implicitWidth: Style.space(940)
+  implicitHeight: Style.space(690)
 
   function shown() {
-    if (pages.some(function(row) { return row[0] === Meridian.page })) page = Meridian.page
-    Meridian.page = ""
+    search.text = ""
+    if (Pages.all().indexOf(Meridian.page) >= 0) page = Meridian.page
+    spot = Meridian.spot
+    Meridian.page = ""; Meridian.spot = ""
     Meridian.cursor = null
     Meridian.samples = true
     keys.forceActiveFocus()
-    if (holder.item && holder.item.begin) holder.item.begin()
+    Qt.callLater(begin)
   }
-  function turn(to) { Meridian.cursor = null; page = to; keys.forceActiveFocus(); if (holder.item.begin) holder.item.begin() }
+  function turn(to, name) { Meridian.cursor = null; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
+  // At the top, or at the one setting that was asked for.
+  property string spot: ""
+  Timer { id: unlit; interval: 2200; onTriggered: view.spot = "" }
+  function begin() {
+    var found = null
+    scroll.contentY = 0
+    for (var i = 0; spot && i < rows.count; i++) { var group = rows.itemAt(i); if (group) found = group.named(spot) || found }
+    if (found) { reveal(found, true); unlit.restart() }
+  }
+  function reveal(item, middle) {
+    if (!inside(item)) return
+    var at = item.mapToItem(scroll.contentItem, 0, 0), most = Math.max(0, scroll.contentHeight - scroll.height), margin = Style.space(20)
+    if (middle) scroll.contentY = Util.clamp(at.y - (scroll.height - item.height) / 2, 0, most)
+    else if (at.y < scroll.contentY + margin) scroll.contentY = Util.clamp(at.y - margin, 0, most)
+    else if (at.y + item.height > scroll.contentY + scroll.height - margin) scroll.contentY = Util.clamp(at.y + item.height - scroll.height + margin, 0, most)
+  }
+  function inside(item) { for (var up = item; up; up = up.parent) if (up === scroll.contentItem) return true; return false }
+  Connections { target: Meridian; enabled: view.active; function onCursorChanged() { if (Meridian.cursor && !scroll.moving) view.reveal(Meridian.cursor) } function onRest() { keys.forceActiveFocus() } }
+
+  readonly property var here: Object.keys(Model.SHAPE).filter(function(name) { return Model.SHAPE[name].on.split("/")[0] === view.page })
+  readonly property bool changedHere: here.some(function(name) { return Prefs.changed(name) })
+  function words(name) {
+    var shape = Model.SHAPE[name]
+    return { title: strings.t("set." + name), more: [strings.t("set." + name + ".note", ""), strings.t("page." + shape.on.split("/")[0]), strings.t("page." + shape.on.split("/")[0] + ".about")].concat((shape.of || shape.pick || []).map(function(option) { return strings.t("opt." + name + "." + option, strings.t("opt." + option, "")) })).join(" ") }
+  }
+  readonly property var hits: searching ? Model.find(search.text, words).slice(0, 14) : []
+
+  Shortcut { sequences: ["Ctrl+Z"]; enabled: view.active; onActivated: Prefs.undo() }
+  Shortcut { sequences: ["Ctrl+F", "/"]; enabled: view.active && keys.activeFocus; onActivated: search.press() }
 
   Page {
     id: keys
     anchors.fill: parent
-    entry: holder.item
+    entry: content
     onLeave: view.host.close()
-    onTabRequested: function(direction) {
-      var at = view.pages.findIndex(function(row) { return row[0] === view.page })
-      view.turn(view.pages[(at + direction + view.pages.length) % view.pages.length][0])
-    }
+    onTabRequested: function(direction) { var all = Pages.all(); view.turn(all[(all.indexOf(view.page) + direction + all.length) % all.length]) }
 
-    Column {
-      x: Style.space(12)
-      y: Style.space(18)
-      width: view.side - x
-      spacing: Style.space(2)
-      Label { x: Style.space(12); height: Style.space(34); text: view.strings.t("settings"); font { pixelSize: Style.font.heading; weight: Font.DemiBold } }
-      Repeater {
-        model: view.pages
-        Press {
-          id: tab
-          required property var modelData
-          readonly property bool on: view.page === modelData[0]
-          width: parent.width
-          height: Style.space(38)
-          onPressed: view.turn(modelData[0])
-          Rectangle { anchors.fill: parent; radius: Style.space(11); color: Commons.Color.popups.text; opacity: tab.on ? 0.12 : tab.held ? 0.07 : 0 }
-          Icon { id: sign; x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; size: Style.space(16); text: tab.modelData[1]; color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on ? 1 : 0.7 }
-          Label { x: Style.space(40); anchors.verticalCenter: parent.verticalCenter; text: view.strings.t("settings." + tab.modelData[0]); font.weight: tab.on ? Font.DemiBold : Font.Normal; opacity: tab.on ? 1 : Math.max(0.8, Meridian.soft) }
+    // ---- the pages
+    Field {
+      id: search
+      x: Style.space(14); y: Style.space(16)
+      width: view.side - Style.space(14)
+      icon: Icons.search
+      hint: view.strings.t("settings.search")
+      onMoved: function(by) { if (by > 0) { Meridian.rest(); keys.go(0, 1) } }
+      onAccepted: { Meridian.rest(); keys.go(0, 1) }
+      onDone: Meridian.rest()
+      onEscaped: view.host.close()
+    }
+    Flickable {
+      id: list
+      anchors { left: parent.left; leftMargin: Style.space(14); top: search.bottom; topMargin: Style.space(8); bottom: feet.top; bottomMargin: Style.space(6) }
+      width: view.side - Style.space(14)
+      contentHeight: names.height
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      Column {
+        id: names
+        width: parent.width
+        Repeater {
+          model: Pages.GROUPS
+          Column {
+            id: family
+            required property var modelData
+            required property int index
+            width: parent.width
+            Label { x: Style.space(12); height: Style.space(family.index ? 27 : 20); verticalAlignment: Text.AlignBottom; bottomPadding: Style.space(3); text: view.strings.t("pages." + family.modelData[0]); opacity: Meridian.faint; font { pixelSize: Style.font.caption; weight: Font.DemiBold } }
+            Repeater {
+              model: family.modelData[1]
+              Press {
+                id: tab
+                required property string modelData
+                readonly property bool on: view.page === modelData && !view.searching
+                width: names.width
+                height: Style.space(29)
+                onPressed: view.turn(modelData)
+                Rectangle { anchors.fill: parent; radius: Style.space(9); color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on ? 0.20 : tab.held ? 0.07 : 0 }
+                Icon { x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; size: Style.space(15); text: Icons[Pages.SIGNS[tab.modelData]]; color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on || pictured ? 1 : 0.7 }
+                Label { anchors { left: parent.left; leftMargin: Style.space(38); right: parent.right; rightMargin: Style.space(6); verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: view.strings.t("page." + tab.modelData); font.weight: tab.on ? Font.DemiBold : Font.Normal; opacity: tab.on ? 1 : Math.max(0.8, Meridian.soft) }
+              }
+            }
+          }
         }
       }
     }
-    Column {
-      anchors { left: parent.left; leftMargin: Style.space(12); bottom: parent.bottom; bottomMargin: Style.space(14) }
-      width: view.side - Style.space(12)
-      Line { width: parent.width; faint: true; icon: Icons.palette; title: view.strings.t("settings.theme"); onPressed: view.pick("themes") }
-      Line { width: parent.width; faint: true; icon: Icons.picture; title: view.strings.t("settings.background"); onPressed: view.pick("backgrounds") }
-      Line { width: parent.width; faint: true; icon: Icons.cog; title: view.strings.t("settings.omarchy"); onPressed: { view.host.close(); Meridian.menu("setup") } }
+    // The rest of the look is Omarchy's.
+    Row {
+      id: feet
+      anchors { left: parent.left; leftMargin: Style.space(18); bottom: parent.bottom; bottomMargin: Style.space(14) }
+      spacing: Style.space(8)
+      Repeater {
+        model: [["theme", Icons.palette], ["background", Icons.picture], ["omarchy", Icons.cog]]
+        Press {
+          id: foot
+          required property var modelData
+          width: Math.floor((view.side - Style.space(18) - Style.space(16)) / 3)
+          height: Style.space(50)
+          onPressed: { view.host.close(); modelData[0] === "omarchy" ? Meridian.menu("setup") : Meridian.act(modelData[0]) }
+          Rectangle { anchors.fill: parent; radius: Style.space(11); color: Commons.Color.popups.text; opacity: foot.held ? 0.13 : 0.06 }
+          Icon { anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(9); size: Style.space(16); text: foot.modelData[1]; opacity: 0.85 }
+          Label { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Style.space(7) } width: Math.min(implicitWidth, parent.width - Style.space(6)); elide: Text.ElideRight; text: view.strings.t("settings." + foot.modelData[0]); opacity: Meridian.soft; font.pixelSize: Style.font.caption }
+        }
+      }
     }
-    Rectangle { x: view.side + Style.space(12); width: 1; height: parent.height; color: Commons.Color.popups.text; opacity: 0.08 }
+    Rectangle { x: view.side + Style.space(14); width: 1; height: parent.height; color: Commons.Color.popups.text; opacity: 0.08 }
 
+    // ---- the page
     Label {
       id: title
-      x: view.side + Style.space(12) + view.inset
+      x: view.side + Style.space(14) + view.inset
       y: Style.space(22)
-      text: view.strings.t("settings." + view.page)
+      text: view.searching ? view.strings.t("settings.found") : view.strings.t("page." + view.page)
       font { pixelSize: Style.font.heading; weight: Font.DemiBold }
     }
     Label {
       id: about
-      anchors { left: title.left; right: parent.right; rightMargin: view.inset; top: title.bottom; topMargin: Style.space(3) }
+      anchors { left: title.left; right: tools.left; rightMargin: Style.space(12); top: title.bottom; topMargin: Style.space(3) }
       elide: Text.ElideRight
-      text: holder.item && holder.item.about !== undefined ? holder.item.about : view.strings.t("settings." + view.page + ".about")
+      text: view.searching ? view.hits.length ? view.strings.t("settings.found.about") : view.strings.t("settings.found.none").arg(search.text.trim()) : special.item && special.item.about || view.strings.t("page." + view.page + ".about")
       opacity: Meridian.soft
       font.pixelSize: Style.font.bodySmall
     }
-    Loader {
-      id: holder
-      anchors { left: title.left; right: parent.right; rightMargin: view.inset; top: about.bottom; topMargin: Style.space(16); bottom: parent.bottom; bottomMargin: Style.space(20) }
-      sourceComponent: ({ look: look, logo: logo, bar: bar, cities: cities })[view.page]
+    Row {
+      id: tools
+      anchors { right: parent.right; rightMargin: view.inset }
+      y: Style.space(24)
+      spacing: Style.space(6)
+      Button_ { visible: view.changedHere && !view.searching && view.page !== "looks"; text: view.strings.t("settings.reset"); onPressed: Prefs.reset(view.here) }
+      Round { size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15); enabled: Prefs.past.length > 0; onPressed: Prefs.undo() }
     }
-    Component { id: look; LookPage { strings: view.strings } }
-    Component { id: logo; LogoPage { strings: view.strings; onDone: keys.forceActiveFocus() } }
-    Component { id: bar; BarPage { strings: view.strings; edge: view.host.edge } }
-    Component { id: cities; CitiesPage { strings: view.strings; onDone: keys.forceActiveFocus(); onEscaped: view.host.close() } }
+    Flickable {
+      id: scroll
+      anchors { left: title.left; leftMargin: -Style.space(10); right: parent.right; rightMargin: view.inset - Style.space(10); top: about.bottom; topMargin: Style.space(14); bottom: parent.bottom; bottomMargin: 1 }
+      contentHeight: content.height + Style.space(22)
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      Column {
+        id: content
+        x: Style.space(10)
+        width: scroll.width - Style.space(20)
+        // The parts of a page that no list could describe.
+        Loader {
+          id: special
+          active: !view.searching
+          visible: active && !!item
+          width: parent.width
+          sourceComponent: ({ looks: looks, text: faces, icons: icons, logo: logo, items: items, cities: cities, keys: chords, bar: edge })[view.page] || null
+        }
+        Repeater {
+          id: rows
+          model: view.searching ? [] : Model.groups(view.page)
+          Column {
+            id: group
+            required property var modelData
+            required property int index
+            width: content.width
+            function named(name) { for (var i = 0; i < options.count; i++) if (options.itemAt(i).name === name) return options.itemAt(i); return null }
+            Heading { text: view.strings.t("group." + view.page + "." + group.modelData[0], ""); first: !group.index && !special.visible }
+            Repeater {
+              id: options
+              model: group.modelData[1]
+              Option { required property string modelData; name: modelData; strings: view.strings; lit: view.spot === name; more: special.item && special.item.notes ? special.item.notes[name] || "" : "" }
+            }
+          }
+        }
+        Repeater {
+          model: view.hits
+          Option { required property string modelData; name: modelData; strings: view.strings; placed: true; onLeave: view.turn(page, name) }
+        }
+      }
+    }
+    Rectangle {
+      visible: scroll.contentHeight > scroll.height
+      anchors { right: parent.right; rightMargin: Style.space(6) }
+      width: Style.space(4); radius: width / 2
+      height: Math.max(Style.space(30), scroll.height * scroll.height / Math.max(1, scroll.contentHeight))
+      y: scroll.y + (scroll.height - height) * scroll.contentY / Math.max(1, scroll.contentHeight - scroll.height)
+      color: Commons.Color.popups.text
+      opacity: 0.18
+    }
+
+    Component { id: looks; LooksPart { strings: view.strings } }
+    Component { id: faces; FacesPart { strings: view.strings } }
+    Component { id: icons; IconsPart { strings: view.strings; host: view.host } }
+    Component { id: logo; LogoPart { strings: view.strings } }
+    Component { id: items; ItemsPart { strings: view.strings; active: view.active } }
+    Component { id: cities; CitiesPart { strings: view.strings; onDone: Meridian.rest(); onEscaped: view.host.close() } }
+    Component { id: chords; KeysPart { strings: view.strings } }
+    Component { id: edge; Setting { title: view.strings.t("bar.edge"); Choice { options: ["top", "bottom", "left", "right"].map(function(edge) { return [edge, view.strings.t("bar.edge." + edge)] }); value: view.host.edge; onChosen: function(value) { Meridian.moveBar(value) } } } }
   }
-  // Omarchy's own pickers for the rest of the look.
-  function pick(source) { host.close(); Meridian.ask("shell", "summon", ["omarchy.image-picker", JSON.stringify({ source: source })], ["omarchy-shell", "shell", "summon", "omarchy.image-picker", JSON.stringify({ source: source })]) }
 }

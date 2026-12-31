@@ -29,6 +29,8 @@ Ui.PanelKeyCatcher {
     var next = Nearest.next(rects, all.indexOf(here), dx, dy)
     if (next >= 0) Meridian.cursor = all[next]
   }
+  reorderableSideways: true
+  onReorderSidewaysRequested: function(dx) { if (Meridian.cursor && typeof Meridian.cursor.carry === "function") Meridian.cursor.carry(dx) }
   onCloseRequested: root.leave()
   onMoveRequested: function(dx, dy) { go(dx, dy) }
   onActivateRequested: Meridian.cursor ? Meridian.cursor.press() : root.bare()

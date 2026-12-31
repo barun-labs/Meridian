@@ -158,7 +158,7 @@ Lifted {
         function close() { if (stage.place) stage.place.close() }
         function switchPanel(direction) { if (stage.place) Meridian.next(stage.place, direction) }
       }
-      Translations { id: words; directory: Qt.resolvedUrl("i18n") }
+      Translations { id: words; directory: Qt.resolvedUrl("i18n"); Component.onCompleted: Meridian.words = words }
     }
   }
 }

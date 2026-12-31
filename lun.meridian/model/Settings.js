@@ -40,12 +40,12 @@ var SHAPE = {
 
   // ---- icons
   signs: { on: "icons/signs", start: "Material", long: 40, own: true },
-  signColor: { on: "icons/signs", start: "ink", of: ["ink", "own"], own: true },
+  signColor: { on: "icons/signs", start: "ink", of: ["ink", "own"], when: function(v) { return v.signs !== "Colour" } },
   programLogos: { on: "icons/apps", start: true },
   iconPack: { on: "icons/apps", start: "", long: 80, own: true },
   packEverywhere: { on: "icons/apps", start: false, keep: true, when: function(v) { return v.iconPack !== "" } },
-  iconStyle: { on: "icons/apps", start: "own", of: ["own", "grey", "tinted", "accent"], own: true },
-  iconPlate: { on: "icons/apps", start: "none", of: ["none", "round", "square"], own: true },
+  iconStyle: { on: "icons/apps", start: "own", of: ["own", "grey", "tinted", "accent"] },
+  iconPlate: { on: "icons/apps", start: "none", of: ["none", "round", "square"] },
   appIcons: { on: "icons/apps", start: {}, check: appIcons, keep: true, own: true },
 
   // ---- the logo
@@ -229,7 +229,7 @@ function one(name, value) {
   if (shape.from !== undefined) { var number = Number(value); return isFinite(number) && typeof value !== "boolean" && value !== "" ? Math.max(shape.from, Math.min(shape.to, Math.round(number))) : shape.start }
   if (shape.pick) return typeof value === "string" ? value.split(/\s+/).filter(function(part, at, all) { return shape.pick.indexOf(part) >= 0 && all.indexOf(part) === at }).join(" ") : shape.start
   if (shape.colour) return COLOURS.indexOf(value) >= 0 ? value : /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : shape.start
-  if (shape.chord) return typeof value === "string" && value.length < 60 && /^$|^((SUPER|CTRL|ALT|SHIFT) \+ )*[A-Za-z0-9_]+$/.test(value) ? value : shape.start
+  if (shape.chord) return typeof value === "string" && value.length < 60 && /^$|^((SUPER|CTRL|ALT|SHIFT) \+ )*(code:\d{1,3}|[A-Za-z0-9_]+)$/.test(value) ? value : shape.start
   if (shape.long) return typeof value === "string" ? value.slice(0, shape.long) : shape.start
   return typeof value === "boolean" ? value : shape.start
 }

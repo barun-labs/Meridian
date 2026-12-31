@@ -5,8 +5,8 @@ var GROUPS = [
   ["panels", ["launcher", "controls", "day", "cities", "load", "popup"]],
   ["keys", ["keys"]]
 ]
-var SIGNS = { looks: "looks", look: "glass", text: "letters", icons: "packs", logo: "mark", windows: "windows", items: "items", bar: "bar", line: "daylight", spaces: "spaces", clock: "clock", status: "tune", launcher: "rocket",
-  controls: "press", day: "calendar", cities: "city", load: "pulse", popup: "message", keys: "keyboard" }
+var SIGNS = { looks: "looks", look: "glass", text: "letters", icons: "packs", logo: "mark", windows: "windows", items: "items", bar: "bar", line: "daylight", spaces: "spaces", clock: "clock", status: "bolt", launcher: "rocket",
+  controls: "tune", day: "calendar", cities: "city", load: "pulse", popup: "message", keys: "keyboard" }
 function all() { return [].concat.apply([], GROUPS.map(function(group) { return group[1] })) }
 
 if (typeof module !== "undefined") module.exports = { GROUPS: GROUPS, SIGNS: SIGNS, all: all }

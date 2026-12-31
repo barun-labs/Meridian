@@ -19,15 +19,15 @@ Item {
   readonly property var cities: Prefs.cities
   readonly property bool searching: field.text.trim() !== ""
   readonly property bool full: cities.length >= 8
-  readonly property string about: Meridian.here ? strings.t("settings.cities.sun").arg(Meridian.here.name) : strings.t("settings.cities.nosun")
-  function begin() { field.press() }
+  readonly property string about: Meridian.here ? strings.t("cities.sun").arg(Meridian.here.name) : strings.t("cities.nosun")
+  implicitHeight: field.height + Style.space(10) + (searching ? hits.height : chosen.height)
 
   FileView { id: atlas; path: Meridian.path(Qt.resolvedUrl("../data/cities.txt")); printErrors: false }
   readonly property var found: searching && atlas.loaded ? Places.search(atlas.text(), field.text, 7) : []
   onFoundChanged: { index = 0; if (found.length) Meridian.learn(found.map(function(city) { return city.zone })) }
   property int index: 0
 
-  function clock(zone) { var offset = Meridian.offsets[zone]; return offset === undefined ? "" : Day.clockText(Day.there(Meridian.minute, offset, Meridian.offset).minute) }
+  function clock(zone) { var offset = Meridian.offsets[zone]; return offset === undefined ? "" : Meridian.clockThere(zone, Meridian.minute) }
   function apart(zone) { var offset = Meridian.offsets[zone]; return offset === undefined ? "" : Day.offsetText(offset, Meridian.offset) || strings.t("cities.same") }
   function has(city) { return cities.some(function(other) { return other.name === city.name && other.zone === city.zone }) }
   function add(city) { if (!city || has(city) || full) return; Prefs.put("cities", Model.add(cities, city)); field.clear() }
@@ -48,6 +48,7 @@ Item {
 
   // ---- found
   Column {
+    id: hits
     visible: page.searching
     anchors { left: parent.left; right: parent.right; top: field.bottom; topMargin: Style.space(10) }
     Repeater {
@@ -75,6 +76,7 @@ Item {
 
   // ---- chosen
   Column {
+    id: chosen
     visible: !page.searching
     anchors { left: parent.left; right: parent.right; top: field.bottom; topMargin: Style.space(10) }
     Repeater {
@@ -92,7 +94,7 @@ Item {
         Label { id: called; x: Style.space(14); anchors.verticalCenter: parent.verticalCenter; text: row.city.name; elide: Text.ElideRight; width: Math.min(implicitWidth, Style.space(190)); font { pixelSize: Style.font.title; weight: Font.Medium } }
         Icon { visible: row.home; anchors { left: called.right; leftMargin: Style.space(9); verticalCenter: parent.verticalCenter } size: Style.space(15); text: Icons.sun; color: Meridian.accent }
         Label { anchors { right: hour.left; rightMargin: Style.space(12); baseline: hour.baseline } text: page.apart(row.city.zone); opacity: Meridian.soft; font { pixelSize: Style.font.bodySmall; features: ({ tnum: 1 }) } }
-        Label { id: hour; anchors { right: tools.left; rightMargin: Style.space(14); verticalCenter: parent.verticalCenter } width: Style.space(46); horizontalAlignment: Text.AlignRight; text: page.clock(row.city.zone); font { pixelSize: Style.font.title; weight: Font.DemiBold; features: ({ tnum: 1 }) } }
+        Label { id: hour; anchors { right: tools.left; rightMargin: Style.space(14); verticalCenter: parent.verticalCenter } width: Style.space(Prefs.hours === "12" ? 70 : 46); horizontalAlignment: Text.AlignRight; text: page.clock(row.city.zone); font { pixelSize: Style.font.title; weight: Font.DemiBold; features: ({ tnum: 1 }) } }
         Row {
           id: tools
           anchors { right: parent.right; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }

@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Commons
 import "../model/Day.js" as Day
 import "../model/Sky.js" as Sky
+import "../model/Settings.js" as Choices
 
 // What Meridian's parts share: the time, the sun, the theme's sky, and where each
 // panel is. One copy serves every monitor, and it only wakes on the minute.
@@ -153,6 +154,8 @@ Singleton {
   // Where a file that comes with Meridian lies, for a command or a reader of files.
   function path(url) { return decodeURIComponent(String(url).replace(/^[a-z]+:\/\//, "")) }
 
+  property var words: null       // the strings, for what is not told them
+  signal rest()                  // the typing in a field is over
   property var library: null
   property string edge: "top"    // the one of the screen the bar is on
   property bool samples: false   // the settings were opened, which show every typeface in itself
@@ -206,6 +209,8 @@ Singleton {
     if (command) Quickshell.execDetached(command)
     return null
   }
+  function moveBar(edge) { Quickshell.execDetached(["omarchy-bar", "position", edge]) }
+
   // A picture for the logo, by the desktop's own file window. That one takes the
   // keyboard, so the settings step aside and come back with what was picked.
   function chooseLogo(title) {
@@ -221,6 +226,24 @@ Singleton {
       var file = picked.text.split("\n")[0]
       if (file) { Prefs.put("logoPicture", file); Prefs.put("logo", "picture") }
       root.openAt("settings", "logo")
+    }
+  }
+  // The colour under a click anywhere on the screen, for a setting.
+  function pickColour(name) {
+    if (dropper.running) return
+    if (current) current.close()
+    dropper.name = name
+    dropper.running = true
+  }
+  Process {
+    id: dropper
+    property string name: ""
+    command: ["bash", "-c", "sleep 0.2; hyprpicker -f hex"]
+    stdout: StdioCollector { id: dropped }
+    onExited: {
+      var found = dropped.text.match(/#[0-9a-f]{6}/i)
+      if (found) Prefs.put(name, found[0].toLowerCase())
+      root.openAt("settings", Choices.SHAPE[name].on.split("/")[0], name)
     }
   }
   function menu(route) { return ask("shell", "summon", ["omarchy.menu", JSON.stringify({ menu: route })], ["omarchy-menu", "summon", route]) }
