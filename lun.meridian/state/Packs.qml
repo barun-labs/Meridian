@@ -45,13 +45,15 @@ Singleton {
     var library = Meridian.library, list = Array.isArray(names) ? names : [names], own = id ? Prefs.appIcons[id] : ""
     if (own && own.charAt(0) === "/") return Util.fileUrl(own)
     if (own) list = [own].concat(list)
+    var drawn = pack === "hicolor" ? /^omarchy-agent-/ : /^$/   // Omarchy's own drawings, in one hue
     if (index) for (var i = 0; i < list.length; i++) {
+      if (drawn.test(list[i])) continue
       if (pack === "hicolor" && String(list[i]).charAt(0) === "/") return Util.fileUrl(list[i])
       var found = inPack(list[i])
       if (found) return Util.fileUrl(found)
     }
     // An app without one in the usual place, but known here from terminals.
-    if (pack === "hicolor") for (var j = 0; j < list.length; j++) { var name = Signs.PROGRAMS[String(list[j]).toLowerCase().replace(/^.*\.|[-_](desktop|bin|app)$/g, "")]; if (name) return Qt.resolvedUrl("../signs/programs/" + name + ".svg") }
+    if (pack === "hicolor") for (var j = 0; j < list.length; j++) { var name = Signs.PROGRAMS[String(list[j]).toLowerCase().replace(/^omarchy-agent-|^.*\.|[-_](desktop|bin|app)$/g, "")]; if (name) return Qt.resolvedUrl("../signs/programs/" + name + ".svg") }
     if (!library) return Quickshell.iconPath(list[0] || "", "application-x-executable")
     var source = library.iconSource(list)
     return source === blank && !sure ? "" : source

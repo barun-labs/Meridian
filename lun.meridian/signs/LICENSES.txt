@@ -4,7 +4,12 @@ Phosphor Icons (Phosphor*.ttf)      MIT, Copyright (c) 2020-2021 Phosphor Icons,
 Lucide (Lucide.ttf)                 ISC, Copyright (c) 2026 Lucide Icons and Contributors, https://lucide.dev
 Tabler Icons (Tabler.ttf)           MIT, Copyright (c) 2020-2026 Pawel Kuna, https://tabler.io/icons
 Material Symbols (Symbols*.ttf)     Apache License 2.0, Copyright Google LLC, https://fonts.google.com/icons
+Fluent UI System Color (colour/*)   MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/fluentui-system-icons
+Devicon (programs/*)                MIT, Copyright (c) 2015 konpa, https://devicon.dev
+Logos (programs/*)                  CC0 1.0, Gil Barbara, https://github.com/gilbarbara/logos
+Omarchy (logos of coding agents)    MIT, Copyright (c) David Heinemeier Hansson, https://omarchy.org
 
+The logos of programs are the marks of those who make them.
 MIT and ISC: permission is granted, free of charge, to use, copy, modify and distribute
-the fonts, provided this notice stays with them. They come as they are, without warranty.
+the fonts and pictures, provided this notice stays with them. They come as they are, without warranty.
 Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0

@@ -31,10 +31,20 @@ FLUENT = dict(calendar="calendar", headphones="headphones", headset="headset", l
               letters="text-edit-style", apps="apps", clock="clock", star="star", web="globe", bell="alert", puzzle="puzzle-piece", clipboard="clipboard", microphone="mic", message="chat", city="building-multiple", tune="options", record="video", pencil="edit", looks="design-ideas")
 PROGRAMS = """docker=docker,lazydocker,ctop git=git,tig,lazygit,gitui github=gh kubernetes=kubectl,k9s,stern helm=helm python=python,python3,ipython,pip,pip3,uv pytest=pytest nodejs=node npm=npm,npx yarn=yarn pnpm=pnpm bun=bun,bunx denojs=deno
 vitejs=vite rust=cargo,rustc,rustup,bacon go=go postgresql=psql,pgcli mysql=mysql,mycli mariadb=mariadb sqlite=sqlite3,litecli redis=redis-cli mongodb=mongosh vim=vim,vi neovim=nvim emacs=emacs helix=hx,helix tmux=tmux ansible=ansible,ansible-playbook
-terraform=terraform opentofu=tofu cmake=cmake gradle=gradle maven=mvn gcc=gcc,g++ lua=lua bash=bash archlinux=pacman,yay,paru,makepkg,omarchy-update,omarchy-pkg-install ssh=ssh,mosh,autossh podman=podman ruby=ruby,irb php=php perl=perl java=java powershell=pwsh""".split()
+terraform=terraform opentofu=tofu cmake=cmake gradle=gradle maven=mvn gcc=gcc,g++ lua=lua bash=bash archlinux=pacman,yay,paru,makepkg,omarchy-update,omarchy-pkg-install ssh=ssh,mosh,autossh podman=podman ruby=ruby,irb php=php perl=perl java=java powershell=pwsh
+claude=claude gemini=gemini codex=codex cursor=cursor,cursor-agent opencode=opencode grok=grok copilot=copilot kimi=kimi devin=devin agy=agy qwen=qwen deepseek=deepseek ollama=ollama nginx=nginx wireshark=wireshark,tshark,termshark""".split()
 # Black or nearly so, which a dark bar would swallow: these stand on white.
-DARK = "rust github ansible mariadb gradle mysql helm bash denojs powershell lua".split()
+DARK = "opencode grok copilot kimi devin agy codex cursor ollama wireshark rust github ansible mariadb gradle mysql helm bash denojs powershell lua".split()
 def key(): return svg("<rect x='1.5' y='3.5' width='21' height='17' rx='4.5' fill='url(#a)'/><path d='M6 9l3.4 3L6 15M12 15.2h5.6' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>", gradient("a", "teal"))
+
+AGENTS = Path("/usr/share/omarchy/shell/plugins/agents/assets")
+def agent(name):
+    """The logos of coding agents that come with Omarchy, in the ink for a light ground."""
+    file = next((file for file in (AGENTS / f"{name}-light.svg", AGENTS / f"{name}.svg") if file.exists()), None) if name in "opencode grok copilot kimi devin agy qwen".split() else None
+    if not file: return None
+    text = re.sub(r"<\?xml.*?\?>|<!--.*?-->", "", file.read_text(), flags=re.S).strip().replace('"', "'")
+    if "viewBox" not in text: wide, high = (re.search(rf"\b{side}='([0-9.]+)", text)[1] for side in ("width", "height")); text = text.replace("<svg", f"<svg viewBox='0 0 {wide} {high}'", 1)
+    return re.sub(r"<svg[^>]*?(viewBox='[^']*')[^>]*>", lambda found: f"<svg xmlns='http://www.w3.org/2000/svg' {found[1]}>" , text, count=1)
 
 def colour(name): return next(line.split(":")[0] for line in SIGNS.strip().splitlines() if name in line.split(":")[1].split())
 def gradient(key, hue, box="x1='0' y1='0' x2='1' y2='1'"): light, deep = HUES[hue]; return f"<linearGradient id='{key}' {box}><stop stop-color='{light}'/><stop offset='1' stop-color='{deep}'/></linearGradient>"
@@ -106,7 +116,7 @@ for name, code in icons.items():
 known = {}
 for row in PROGRAMS:
     logo, names = row.split("=")
-    picture = key() if logo == "ssh" else taken(logos, logo) if logo == "go" else taken(devicon, logo) or taken(logos, logo)
+    picture = key() if logo == "ssh" else taken(logos, logo) if logo == "go" else taken(logos, "google-gemini-icon") if logo == "gemini" else agent(logo) or taken(devicon, logo) or taken(logos, logo)
     if logo in DARK:
         x, y, wide, high = map(float, re.search(r"viewBox='([^']*)'", picture)[1].split()); size = max(wide, high) * 1.36
         left, top = x + (wide - size) / 2, y + (high - size) / 2
