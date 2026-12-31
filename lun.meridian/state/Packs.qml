@@ -51,9 +51,17 @@ Singleton {
     return ""
   }
 
+  // Every answer given, until something it came from changes. Omarchy's own list is one of
+  // those: asking it for one picture here is what makes this hear of that.
+  readonly property var given: { pack; index; came; Prefs.appIcons; if (Meridian.library) Meridian.library.iconSource("application-x-executable"); return {} }
   // `names` in turn, for the app `id`. "" when there is none and `sure` was not asked for.
   function source(names, id, sure) {
-    var library = Meridian.library, list = Array.isArray(names) ? names : [names], own = id ? Prefs.appIcons[id] : ""
+    var list = Array.isArray(names) ? names : [names], key = list.join("\n") + "\t" + (id || "") + (sure ? "\t!" : ""), kept = given
+    if (kept[key] === undefined) kept[key] = look(list, id, sure)
+    return kept[key]
+  }
+  function look(list, id, sure) {
+    var library = Meridian.library, own = id ? Prefs.appIcons[id] : ""
     if (own && own.charAt(0) === "/") return Util.fileUrl(own)
     if (own) list = [own].concat(list)
     if (pack) {

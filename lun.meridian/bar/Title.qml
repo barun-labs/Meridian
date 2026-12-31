@@ -23,10 +23,13 @@ Ui.WidgetButton {
   readonly property real before: pad + (face.visible ? face.width + pad : 0)
 
   bar: host.bar
-  hasVisualContent: !!app && !host.vertical && most > Style.space(72) && (Prefs.windowIcon || name !== "" || title !== "")
+  // Here at once with the window: the stock button would fade it in, over twenty frames of the bar.
+  hasVisualContent: true
+  visible: shows
+  readonly property bool shows: !!app && !host.vertical && most > Style.space(72) && (Prefs.windowIcon || name !== "" || title !== "")
   labelVisible: false
   pressFeedbackButtons: Qt.NoButton
-  fixedWidth: hasVisualContent ? Math.min(most, Math.ceil(before + label.implicitWidth + (title ? measure.advanceWidth + (name ? pad + 1 : 1) : 0)) + pad) : 0.01
+  fixedWidth: shows ? Math.min(most, Math.ceil(before + label.implicitWidth + (title ? measure.advanceWidth + (name ? pad + 1 : 1) : 0)) + pad) : 0.01
   fixedHeight: host.barSize
   tooltipText: line.truncated && Prefs.tooltips ? title : ""
   onPressed: function(which) { if (!window) return; if (which === Qt.MiddleButton && Prefs.titleClose) window.wayland.close(); else Apps.go(window) }

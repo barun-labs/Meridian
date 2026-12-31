@@ -18,12 +18,24 @@ Singleton {
   // whenever any of its files was looked at.
   readonly property var shelf: Model.book(DesktopEntries.applications.values)
 
+  // Every answer is kept until the list changes, and the same windows get the same one: so what
+  // shows an app has nothing to do when it hears of a window that is still what it was.
+  readonly property var kinds: { shelf; return {} }
+  readonly property var answers: { shelf; return { all: {}, many: 0 } }
+  function kind(id) {
+    var all = kinds
+    if (!all[id]) { var entry = DesktopEntries.heuristicLookup(id); all[id] = { entry: entry, terminal: Model.terminal(id, entry) } }
+    return all[id]
+  }
   function who(window) {
     var wayland = window ? window.wayland : null
     if (!wayland) return null
-    var id = wayland.appId, entry = DesktopEntries.heuristicLookup(id), known = programs[window.address]
+    var id = wayland.appId, own = kind(id), program = programs[window.address], blind = program === undefined
     // Only a terminal nobody can look into is judged by its title, which changes all the time.
-    return Model.who(id, entry, known === undefined ? null : known, known === undefined && Model.terminal(id, entry) ? window.title : "", shelf)
+    var title = blind && own.terminal ? window.title : "", key = id + "\n" + (blind ? "?" : program) + "\n" + title, kept = answers
+    if (kept.all[key]) return kept.all[key]
+    if (++kept.many > 400) { kept.all = {}; kept.many = 1 }
+    return kept.all[key] = Model.who(id, own.entry, blind ? null : program, title, shelf)
   }
   // The app a process is, by its name, or by its command line where that says too little.
   property var lines: ({})
@@ -45,7 +57,7 @@ Singleton {
     var list = Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland })
     if (list.some(function(window) { return !(window.lastIpcObject || {}).pid })) Hyprland.refreshToplevels()
     return list.map(function(window) {
-      return { pid: (window.lastIpcObject || {}).pid || 0, address: window.address, app: who(window), terminal: Model.terminal(window.wayland.appId, DesktopEntries.heuristicLookup(window.wayland.appId)) }
+      return { pid: (window.lastIpcObject || {}).pid || 0, address: window.address, app: who(window), terminal: kind(window.wayland.appId).terminal }
     })
   }
 
@@ -59,7 +71,8 @@ Singleton {
   // naming the last one.
   property bool none: false
   readonly property var active: none ? null : Hyprland.activeToplevel
-  function windowAt(address) { return Hyprland.toplevels.values.find(function(window) { return !!window && window.address === address }) || null }
+  readonly property var places: { var found = {}; Hyprland.toplevels.values.forEach(function(window) { if (window) found[window.address] = window }); return found }
+  function windowAt(address) { return address ? places[address] || null : null }
 
   // Brings a window to the front, from wherever it is.
   function go(window) {
@@ -90,7 +103,7 @@ Singleton {
   property int asked: 0
   function survey() {
     var next = {}, blind = false, count = {}
-    var terminals = Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland && Model.terminal(window.wayland.appId, DesktopEntries.heuristicLookup(window.wayland.appId)) })
+    var terminals = Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland && kind(window.wayland.appId).terminal })
     function pid(window) { return (window.lastIpcObject || {}).pid || 0 }
     terminals.forEach(function(window) { count[pid(window)] = (count[pid(window)] || 0) + 1 })
     terminals.forEach(function(window) {
@@ -116,8 +129,8 @@ Singleton {
     }
   }
   // A program that starts or ends without a word about it is noticed in the terminal in use.
-  readonly property bool typing: !!active && !!active.wayland && Model.terminal(active.wayland.appId, null)
-  Timer { interval: 3000; repeat: true; running: root.typing && Prefs.workspaces === "apps" || Prefs.windowTitle !== "off" || Prefs.windowIcon; onTriggered: root.survey() }
+  readonly property bool typing: !!active && !!active.wayland && kind(active.wayland.appId).terminal
+  Timer { interval: 3000; repeat: true; running: root.typing && (Prefs.workspaces === "apps" || Prefs.windowTitle !== "off" || Prefs.windowIcon); onTriggered: root.survey() }
   Component.onCompleted: { Hyprland.refreshToplevels(); again.restart() }
 
   function search(pid) {

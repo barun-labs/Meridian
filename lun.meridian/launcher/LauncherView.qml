@@ -38,8 +38,10 @@ Item {
   // it showed, so it closes as it was and opens with little to change.
   property var windows: []
   property var favourites: []
-  Binding on windows { when: view.active; value: view.running(); restoreMode: Binding.RestoreNone }
-  Binding on favourites { when: view.active; value: { view.revision; return view.best() } restoreMode: Binding.RestoreNone }
+  readonly property var runs: active ? running() : null
+  onRunsChanged: if (runs) windows = runs
+  readonly property var liked: { revision; return active ? best() : null }
+  onLikedChanged: if (liked) favourites = liked
   function running() {
     return Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland }).map(function(window) {
       var app = Apps.who(window)

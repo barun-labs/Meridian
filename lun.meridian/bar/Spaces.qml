@@ -32,13 +32,15 @@ Item {
     return window && window.screen ? (vertical ? window.screen.height : window.screen.width) / 2 - Style.space(vertical ? 130 : 230) : 10000
   }
   readonly property int most: {
-    var counts = pictures ? ids.map(function(id) { return keys(windowsOf(spaceOf(id))).length }) : []
+    var counts = pictures ? ids.map(function(id) { return tally[id] || 0 }) : []
     for (var n = Prefs.appsMost; n > 2; n--) {
       var long = counts.reduce(function(sum, count) { return sum + Look.pad(count ? 27 : 29) + Math.min(count, n) * (step + (vertical ? Look.pad(2) : 0)) }, Math.min(8, away.length) * (step + Look.pad(2)))
       if (long <= room) return n
     }
     return Math.min(2, Prefs.appsMost)
   }
+  property var tally: ({})       // how many each workspace has to show
+  function count(id, many) { var next = Object.assign({}, tally); next[id] = many; tally = next }
   readonly property var monitor: {
     var window = root.QsWindow.window
     return window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
@@ -166,10 +168,12 @@ Item {
 
   // One window: its app, lit along the edge while it is in use, with a dot while it
   // asks for something or its program is at work.
+  // One with no key shows nothing and waits: Omarchy's bar goes over all its widgets and
+  // plugins for every button that comes or goes, so they are kept, and one is always spare.
   component Window: Ui.WidgetButton {
     id: button
-    required property string modelData
-    readonly property var all: modelData.split(",")
+    property string key: ""
+    readonly property var all: key.split(",")
     readonly property int turn: Apps.active ? all.indexOf(Apps.active.address) : -1
     readonly property var window: Apps.windowAt(all[Math.max(0, turn)])
     readonly property var app: Apps.who(window)
@@ -178,6 +182,7 @@ Item {
     readonly property bool calls: !!window && window.urgent && !current
     readonly property bool working: Apps.busy(window)
     bar: root.bar
+    visible: key !== ""
     hasVisualContent: true
     labelVisible: false
     fixedWidth: root.vertical ? root.host.barSize : root.step
@@ -247,6 +252,12 @@ Item {
         readonly property var space: root.spaceOf(modelData)
         readonly property var windows: root.windowsOf(space)
         readonly property var shownKeys: root.pictures ? root.keys(windows) : []
+        readonly property int many: shownKeys.length
+        onManyChanged: { root.count(modelData, many); if (made < fits) made = fits; spare.restart() }
+        readonly property int fits: many > root.most ? root.most - 1 : many
+        onFitsChanged: if (made < fits) made = fits
+        property int made: 0
+        Timer { id: spare; interval: 900; running: root.pictures; onTriggered: if (cell.made < Math.min(root.most, cell.fits + 1)) cell.made = Math.min(root.most, cell.fits + 1) }
         readonly property int count: Math.min(root.most, windows.length)
         readonly property bool full: root.pictures && windows.length > 0
         readonly property bool bare: Prefs.spaceNames === "none"
@@ -316,8 +327,8 @@ Item {
         }
 
         Repeater {
-          model: ScriptModel { values: cell.shownKeys.slice(0, cell.shownKeys.length > root.most ? root.most - 1 : root.most) }
-          Window {}
+          model: root.pictures ? cell.made : 0
+          Window { required property int index; key: index < cell.fits ? cell.shownKeys[index] : "" }
         }
         // What does not fit, as a number.
         Ui.WidgetButton {
@@ -344,7 +355,7 @@ Item {
     }
     Repeater {
       model: ScriptModel { values: root.away.slice(0, 8).map(function(window) { return window.address }) }
-      Window { quiet: true }
+      Window { required property string modelData; key: modelData; quiet: true }
     }
   }
 }
