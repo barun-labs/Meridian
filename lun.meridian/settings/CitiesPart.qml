@@ -22,6 +22,7 @@ Item {
   readonly property string about: Meridian.here ? strings.t("cities.sun").arg(Meridian.here.name) : strings.t("cities.nosun")
   implicitHeight: field.height + Style.space(10) + (searching ? hits.height : chosen.height)
 
+  function type() { field.press() }
   FileView { id: atlas; path: Meridian.path(Qt.resolvedUrl("../data/cities.txt")); printErrors: false }
   readonly property var found: searching && atlas.loaded ? Places.search(atlas.text(), field.text, 7) : []
   onFoundChanged: { index = 0; if (found.length) Meridian.learn(found.map(function(city) { return city.zone })) }

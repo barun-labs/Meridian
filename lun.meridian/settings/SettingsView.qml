@@ -31,7 +31,10 @@ Item {
     Meridian.samples = true
     keys.forceActiveFocus()
     Qt.callLater(begin)
+    Qt.callLater(type)
   }
+  // A page that is there to type in takes the letters from the start.
+  function type() { if (!spot && special.item && special.item.type) special.item.type() }
   // Asked for while it is open already.
   Connections { target: Meridian; enabled: view.active; function onPageChanged() { if (Meridian.page) view.shown() } }
   function turn(to, name) { Meridian.cursor = null; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
@@ -43,6 +46,7 @@ Item {
     scroll.contentY = 0
     for (var i = 0; spot && i < rows.count; i++) { var group = rows.itemAt(i); if (group) found = group.named(spot) || found }
     if (spot && special.item && special.item.place) found = special.item.place(spot) || found
+    keys.asked = found
     if (found) { reveal(found, true); unlit.restart() }
   }
   function reveal(item, middle) {
@@ -59,7 +63,7 @@ Item {
   readonly property bool changedHere: here.some(function(name) { return Prefs.changed(name) })
   function words(name) {
     var shape = Model.SHAPE[name]
-    return { title: strings.t("set." + name), more: [strings.t("set." + name + ".note", ""), strings.t("page." + shape.on.split("/")[0]), strings.t("page." + shape.on.split("/")[0] + ".about")].concat((shape.of || shape.pick || []).map(function(option) { return strings.t("opt." + name + "." + option, strings.t("opt." + option, "")) })).join(" ") }
+    return { title: strings.t("set." + name), more: [strings.t("set." + name + ".note", ""), strings.t("page." + shape.on.split("/")[0]), strings.t("page." + shape.on.split("/")[0] + ".about"), strings.t("group." + shape.on.replace("/", "."), "")].concat((shape.of || shape.pick || []).map(function(option) { return strings.t("opt." + name + "." + option, strings.t("opt." + option, "")) })).join(" ") }
   }
   // The bar's items are in Omarchy's own file, and have a way back of their own.
   readonly property var history: special.item && special.item.past ? special.item : Prefs
@@ -114,7 +118,7 @@ Item {
                 readonly property bool on: view.page === modelData && !view.searching
                 width: names.width
                 height: Style.space(27)
-                onPressed: view.turn(modelData)
+                onPressed: { view.turn(modelData); Qt.callLater(view.type) }
                 Rectangle { anchors.fill: parent; radius: Style.space(9); color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on ? 0.20 : tab.held ? 0.07 : 0 }
                 Icon { x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; size: Style.space(15); text: Icons[Pages.SIGNS[tab.modelData]]; color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on || pictured ? 1 : 0.7 }
                 Label { anchors { left: parent.left; leftMargin: Style.space(38); right: parent.right; rightMargin: Style.space(6); verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: view.strings.t("page." + tab.modelData); font.weight: tab.on ? Font.DemiBold : Font.Normal; opacity: tab.on ? 1 : Math.max(0.8, Meridian.soft) }

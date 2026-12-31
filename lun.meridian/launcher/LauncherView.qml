@@ -64,7 +64,7 @@ Item {
     return { kind: "panel", id: "settings/" + page, label: strings.t("page." + page), path: strings.t("settings"), words: strings.t("page." + page + ".about"), glyph: Icons[Pages.SIGNS[page]], needs: [], unless: "" }
   }).concat(Object.keys(Choices.SHAPE).filter(function(name) { return !Choices.SHAPE[name].check }).map(function(name) {
     var page = Choices.SHAPE[name].on.split("/")[0]
-    return { kind: "panel", id: "settings/" + page + "/" + name, label: strings.t("set." + name), path: strings.t("settings") + " \u203a " + strings.t("page." + page), words: "", glyph: Icons[Pages.SIGNS[page]], needs: [], unless: "", deep: true }
+    return { kind: "panel", id: "settings/" + page + "/" + name, label: strings.t("set." + name), path: strings.t("settings") + " \u203a " + strings.t("page." + page), words: [strings.t("page." + page), strings.t("group." + Choices.SHAPE[name].on.replace("/", "."), ""), strings.t("set." + name), strings.t("set." + name + ".note", "")].join(" "), glyph: Icons[Pages.SIGNS[page]], needs: [], unless: "", deep: true }
   }))
 
   // Entries of Omarchy's menu can depend on the machine. The conditions of the ones
