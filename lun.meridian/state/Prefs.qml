@@ -144,6 +144,8 @@ Singleton {
   readonly property string keyLoad: values.keyLoad
   readonly property string keyControls: values.keyControls
   readonly property string keySettings: values.keySettings
+  readonly property string ownKeysText: JSON.stringify(values.ownKeys)
+  readonly property var ownKeys: JSON.parse(ownKeysText)
   readonly property string looksText: JSON.stringify(values.looks)
   readonly property var looks: JSON.parse(looksText)
   // </made>
@@ -185,9 +187,9 @@ Singleton {
   }
   // Hyprland reads the file for its windows and its keys (chosen.lua), so it is told once
   // the file has others.
-  readonly property string outside: JSON.stringify(Object.keys(Model.SHAPE).filter(function(name) { return /^(win|key)[A-Z]/.test(name) }).map(function(name) { return values[name] }))
+  readonly property string outside: JSON.stringify(Object.keys(Model.SHAPE).filter(function(name) { return /^(win[A-Z]|key[A-Z]|ownKeys)/.test(name) }).map(function(name) { return values[name] }))
   property string taught: ""
-  function teach() { if (outside === taught) return; taught = outside; Quickshell.execDetached(["hyprctl", "reload", "config-only"]) }
+  function teach() { if (outside === taught || !taught) return; taught = outside; Quickshell.execDetached(["hyprctl", "reload", "config-only"]) }
   FileView {
     id: file
     path: root.path
@@ -197,7 +199,7 @@ Singleton {
     watchChanges: true
     onFileChanged: reload()
     // What is about to be saved is newer than what was just read.
-    onLoaded: if (!save.running && text() !== root.written) root.take()
+    onLoaded: if (!save.running && text() !== root.written) { root.take(); root.teach() }
     onSaved: root.teach()
   }
   Timer {

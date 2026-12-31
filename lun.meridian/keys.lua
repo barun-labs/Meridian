@@ -13,3 +13,12 @@ key("keyDay", "SUPER + D", "Meridian: the day", panel("day"))
 key("keyLoad", "SUPER + U", "Meridian: load", panel("load"))
 key("keyControls", "SUPER + N", "Meridian: control centre", panel("controls"))
 key("keySettings", "SUPER + SHIFT + I", "Meridian: settings", panel("settings"))         -- as in Omacale; was: Switch input language back
+
+-- Those of one's own: an app of the menu, or a command.
+for _, row in ipairs((chosen("ownKeys", {}))) do
+  local chord, run = row.chord, row.run
+  if type(row.app) == "string" and row.app:find("^[%w][%w%._%+%-]*$") then run = o.launch(row.app .. ".desktop") end
+  if type(chord) == "string" and chord ~= "" and type(run) == "string" and run:find("%S") then
+    pcall(o.rebind, chord, "Meridian: " .. tostring(row.name or run):sub(1, 60), run)
+  end
+end

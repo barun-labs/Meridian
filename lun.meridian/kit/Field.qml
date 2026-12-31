@@ -12,6 +12,7 @@ Item {
   readonly property alias typing: input.activeFocus
   property string icon
   property string hint
+  property bool keeps: false       // it holds a setting itself: Escape leaves it as it is
   signal accepted()
   signal done()
   signal escaped()
@@ -45,7 +46,7 @@ Item {
     // Kept from the panel, which would press what the cursor is on: this very field.
     Keys.onReturnPressed: root.accepted()
     Keys.onEnterPressed: root.accepted()
-    Keys.onEscapePressed: { if (text !== "") text = ""; else root.escaped() }
+    Keys.onEscapePressed: { if (text !== "" && !root.keeps) text = ""; else root.escaped() }
     Keys.onDownPressed: root.moved(1)
     Keys.onUpPressed: root.moved(-1)
     Keys.onTabPressed: root.done()

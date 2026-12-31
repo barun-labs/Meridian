@@ -180,6 +180,8 @@ var SHAPE = {
   keyControls: { on: "keys/keys", start: "SUPER + N", chord: true, keep: true },
   keySettings: { on: "keys/keys", start: "SUPER + SHIFT + I", chord: true, keep: true },
 
+  ownKeys: { on: "keys/own", start: [], check: ownKeys, keep: true, own: true },
+
   looks: { on: "looks/own", start: [], check: looks, keep: true, own: true }
 }
 
@@ -207,6 +209,17 @@ function appIcons(map) {
   var out = {}
   Object.keys(map).slice(0, 300).forEach(function(id) { if (typeof map[id] === "string" && map[id] && map[id].length < 1000 && id !== "__proto__") out[id] = map[id] })
   return out
+}
+
+// Shortcuts of one's own: the keys, and an app or a command. keys.lua reads them too.
+function ownKeys(list) {
+  if (!Array.isArray(list)) return undefined
+  return list.filter(plain).slice(0, 40).map(function(row) {
+    var out = { chord: typeof row.chord === "string" && /^[A-Za-z0-9_: +]{0,60}$/.test(row.chord) ? row.chord : "" }
+    if (typeof row.app === "string" && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,150}$/.test(row.app)) { out.app = row.app; out.name = String(row.name || row.app).slice(0, 60) }
+    else out.run = typeof row.run === "string" ? row.run.replace(/[\x00-\x1f]/g, " ").slice(0, 500) : ""
+    return out
+  })
 }
 
 // Looks of one's own: a name, and what differs from the start.

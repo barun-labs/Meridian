@@ -136,6 +136,9 @@ Singleton {
     if (at >= 0) open(ring[(at + direction + ring.length) % ring.length])
   }
 
+  // A shortcut is being typed: every key is for the panel.
+  property bool listening: false
+
   // What the pointer is on, or the arrow keys have come to. One for the screen.
   property var cursor: null
   // Qt reports a resting pointer whenever something slides or changes under it. It

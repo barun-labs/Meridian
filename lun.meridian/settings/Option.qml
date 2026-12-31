@@ -48,5 +48,5 @@ Setting {
   Component { id: slider; Dial { value: root.value; from: root.shape.from; to: root.shape.to; step: root.shape.step || 1; text: root.figure(root.value); onMoved: function(value) { root.put(value) } } }
   Component { id: colour; Swatches { name: root.name; value: root.value; otherwise: root.name === "accent" ? Meridian.palette.accent : root.name === "barInk" ? Meridian.palette.ink : Meridian.palette.ground; onChosen: function(value) { root.put(value) } } }
   Component { id: chord; Chord { chord: root.value; onChosen: function(value) { root.put(value) } } }
-  Component { id: text; Field { width: Style.space(220); implicitWidth: width; Component.onCompleted: text = root.value; onTextChanged: if (typing) root.put(text); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() } }
+  Component { id: text; Field { width: Style.space(220); implicitWidth: width; keeps: true; Component.onCompleted: text = root.value; onTextChanged: if (typing) root.put(text); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() } }
 }

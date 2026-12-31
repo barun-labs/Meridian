@@ -18,12 +18,13 @@ Press {
   onPressed: { waiting = true; ear.forceActiveFocus() }
   function stop_() { waiting = false; Meridian.rest() }
   onVisibleChanged: if (!visible) waiting = false
+  onWaitingChanged: Meridian.listening = waiting
 
   ShortcutInhibitor { window: root.QsWindow.window; enabled: root.waiting }
   Item {
     id: ear
     Keys.priority: Keys.BeforeItem
-    onActiveFocusChanged: if (!activeFocus) root.waiting = false
+    onFocusChanged: if (!focus) root.waiting = false
     Keys.onPressed: function(event) {
       event.accepted = true
       if (event.isAutoRepeat || Chords.modifier(event.key)) return

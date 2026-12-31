@@ -82,7 +82,13 @@ Lifted {
   onHomeChanged: if (place) lastHome = home
 
   WlrLayershell.namespace: "meridian-stage"
-  WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+  // While a shortcut is typed every key has to come here. Hyprland lets them through only to what
+  // it knows as focused, and a grab gives the keyboard without that: so let go, and take it anew.
+  readonly property bool listening: open && Meridian.listening
+  property bool gone: false
+  onListeningChanged: { gone = false; if (listening) again.start() }
+  Timer { id: again; interval: 40; onTriggered: stage.gone = true }
+  WlrLayershell.keyboardFocus: !open || listening && !gone ? WlrKeyboardFocus.None : listening ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
   anchors { top: true; left: true }
   margins { left: home.x - shade; top: home.y - shade }
   implicitWidth: Math.min(screenWidth, Style.space(980)) + shade * 2
@@ -94,7 +100,7 @@ Lifted {
 
   // A click anywhere but here and on the bar closes the panel.
   HyprlandFocusGrab {
-    active: stage.open
+    active: stage.open && !stage.listening
     windows: stage.place && stage.place.QsWindow.window ? [stage, stage.place.QsWindow.window] : [stage]
     onCleared: if (stage.place) stage.place.close()
   }

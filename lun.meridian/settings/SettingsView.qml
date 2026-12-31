@@ -205,6 +205,7 @@ Item {
             }
           }
         }
+        Loader { active: view.page === "keys" && !view.searching; visible: active; width: parent.width; sourceComponent: ownKeys }
         Repeater {
           model: view.hits
           Option { required property string modelData; name: modelData; strings: view.strings; placed: true; onLeave: view.turn(page, name) }
@@ -228,6 +229,7 @@ Item {
     Component { id: items; ItemsPart { strings: view.strings; active: view.active; onTurn: function(to) { view.turn(to) } } }
     Component { id: cities; CitiesPart { strings: view.strings; onDone: Meridian.rest(); onEscaped: view.host.close() } }
     Component { id: chords; KeysPart { strings: view.strings } }
+    Component { id: ownKeys; OwnKeys { strings: view.strings; bound: special.item && special.item.bound || ({}) } }
     Component { id: edge; Setting { title: view.strings.t("bar.edge"); Choice { options: ["top", "bottom", "left", "right"].map(function(edge) { return [edge, view.strings.t("bar.edge." + edge)] }); value: view.host.edge; onChosen: function(value) { Meridian.moveBar(value) } } } }
   }
 }

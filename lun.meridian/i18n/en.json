@@ -592,7 +592,7 @@
   "keys.none": "None",
   "keys.twice": "Also set for: %1",
   "keys.taken": "Taken from: %1",
-  "colour.pick": "From the screen",
+  "colour.pick": "Pick",
   "clock.week": "W%1",
   "cities.sun": "The sun shown is the one over %1, the first city in your time zone",
   "cities.nosun": "Add a city in your time zone to see its sun",
@@ -606,5 +606,10 @@
   "logo.sign": "Any sign",
   "icons.pack.own": "Each app's own",
   "icons.drawn": "In Omarchy's menu and other apps",
-  "icons.drawn.note": "Original is every app's real icon. The others are drawn in your theme's colours"
+  "icons.drawn.note": "Original is every app's real icon. The others are drawn in your theme's colours",
+  "keys.own": "Your own",
+  "keys.own.app": "Open an app",
+  "keys.own.run": "Run a command",
+  "keys.twice.own": "Set twice here",
+  "set.ownKeys": "Your own shortcuts"
 }

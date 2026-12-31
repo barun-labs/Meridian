@@ -230,10 +230,10 @@ Column {
       }
       Chips { visible: own.kind === "act"; width: parent.width; bottomPadding: Style.space(8); options: Model.ACTS.filter(function(act) { return act !== "nothing" }).map(function(act) { return [act, page.strings.t("act." + act)] }); value: own.entry.act || ""; onChosen: function(value) { page.set({ act: value, app: "", run: "" }) } }
       AppPicker { visible: own.kind === "app"; width: parent.width; bottomPadding: Style.space(8); strings: page.strings; value: own.entry.app || ""; onChosen: function(id) { page.set({ app: id, act: "", run: "" }) } }
-      Field { visible: own.kind === "run"; width: parent.width; maximumLength: 500; hint: page.strings.t("own.run.hint"); Component.onCompleted: text = own.entry.run || ""; onTextChanged: if (typing) page.set({ run: text.trim(), act: "", app: "" }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
+      Field { visible: own.kind === "run"; width: parent.width; maximumLength: 500; keeps: true; hint: page.strings.t("own.run.hint"); Component.onCompleted: text = own.entry.run || ""; onTextChanged: if (typing) page.set({ run: text.trim(), act: "", app: "" }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
       Setting {
         title: page.strings.t("own.words")
-        Field { width: Style.space(220); implicitHeight: Style.space(34); hint: page.strings.t("own.words.none"); Component.onCompleted: text = own.entry.text || ""; onTextChanged: if (typing) page.set({ text: text }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
+        Field { width: Style.space(220); implicitHeight: Style.space(34); keeps: true; hint: page.strings.t("own.words.none"); Component.onCompleted: text = own.entry.text || ""; onTextChanged: if (typing) page.set({ text: text }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
       }
       Setting {
         visible: own.kind !== "app"
