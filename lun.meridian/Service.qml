@@ -1,0 +1,80 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import qs.Commons
+import "state"
+
+// Meridian's always-on half: the sky line on every screen, the look it lends to
+// Omarchy's own surfaces, and the keys. Everything here is gone when it is off.
+Scope {
+  id: root
+  property var shell: null
+
+  Skin {}
+  // Omarchy's own app list, search and way of starting things.
+  Binding { target: Meridian; property: "library"; value: root.shell ? root.shell.appLibrary : null }
+
+  Variants {
+    model: Quickshell.screens
+    SkyLine {
+      required property var modelData
+      screen: modelData
+      bar: root.shell ? root.shell.bar : null
+    }
+  }
+
+  Stage { bar: root.shell ? root.shell.bar : null }
+  Popup {}
+
+  // The settings have no widget. A panel whose widget was taken off the bar still opens
+  // by its key, in the middle.
+  Instantiator {
+    model: ["mark", "clock", "pulse", "status", "settings"]
+    Item {
+      id: spare
+      required property string modelData
+      readonly property string part: modelData
+      readonly property bool loose: true
+      readonly property bool centered: true
+      readonly property var bar: null
+      readonly property string screenName: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+      property bool opened: false
+      function open() { opened = true }
+      function close() { opened = false }
+      function toggle() { opened = !opened }
+      onOpenedChanged: opened ? Meridian.opened(spare) : Meridian.closed(spare)
+      Component.onCompleted: Meridian.enrol(spare)
+      Component.onDestruction: Meridian.leave(spare)
+    }
+  }
+
+  // Hyprland calls these straight into the shell, so a key starts no process.
+  component Key: GlobalShortcut { appid: "meridian" }
+  Key { name: "day"; description: "Meridian: the day"; onPressed: Meridian.toggle("clock") }
+  Key { name: "load"; description: "Meridian: load"; onPressed: Meridian.toggle("pulse") }
+  Key { name: "controls"; description: "Meridian: control centre"; onPressed: Meridian.toggle("status") }
+  Key { name: "launcher"; description: "Meridian: launcher"; onPressed: Meridian.toggle("mark") }
+  Key { name: "settings"; description: "Meridian: settings"; onPressed: Meridian.toggle("settings") }
+
+  // For scripts, and for keys bound before the shortcuts existed. (A property on
+  // one of these would be a signal to Quickshell, so the part goes by the target.)
+  readonly property var doors: ({ "meridian": "clock", "meridian.pulse": "pulse", "meridian.controls": "status", "meridian.launcher": "mark", "meridian.settings": "settings" })
+  component Door: ShellIpc {
+    function toggle(): void { Meridian.toggle(root.doors[target]) }
+    function open(): void { Meridian.open(root.doors[target]) }
+    function close(): void { Meridian.close(root.doors[target]) }
+  }
+  Door { target: "meridian" }
+  Door { target: "meridian.pulse" }
+  Door { target: "meridian.controls" }
+  Door { target: "meridian.launcher" }
+  Door { target: "meridian.settings" }
+  // Omarchy's own name for the pop-up, which its scripts call.
+  ShellIpc {
+    target: "osd"
+    function show(payload: string): string { return Osd.open(payload) ? "ok" : "invalid payload: " + payload }
+    function close(): string { Osd.close(); return "ok" }
+    function state(): string { return Osd.shown ? "open" : "closed" }
+    function ping(): string { return "ok" }
+  }
+}

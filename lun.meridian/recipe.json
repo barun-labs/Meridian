@@ -1,0 +1,28 @@
+{
+  "desktopShell": "meridian",
+  "omit": ["omarchy.elsewhen", "omarchy.bluetooth", "omarchy.audio", "omarchy.network", "omarchy.monitor", "omarchy.power"],
+  "disabledPlugins": ["omarchy.osd"],
+  "bar": {
+    "background": "opaque",
+    "layout": {
+      "left": [
+        { "id": "lun.meridian", "part": "mark" },
+        { "id": "lun.meridian", "part": "spaces" },
+        { "id": "lun.meridian", "part": "title" }
+      ],
+      "centerBegin": ["@centerBegin"],
+      "center": [{ "id": "lun.meridian", "part": "clock" }],
+      "centerEnd": ["@centerEnd"],
+      "right": [{ "id": "lun.meridian", "part": "pulse" }, "@right", { "id": "lun.meridian", "part": "status" }],
+      "tray": [
+        { "id": "omarchy.menu" },
+        { "id": "omarchy.bluetooth" },
+        { "id": "omarchy.audio" },
+        { "id": "omarchy.network" },
+        { "id": "omarchy.monitor" },
+        { "id": "omarchy.power" }
+      ]
+    }
+  },
+  "dock": { "visibility": "off" }
+}

@@ -1,0 +1,86 @@
+// Time arithmetic for the day line and the day panel. Pure functions, tested by
+// model_test.js. A "minute" is a minute of the day here, 0 to 1440; an offset is
+// a time zone's distance from UTC in minutes.
+
+var DAY = 1440
+var WORK = [9 * 60, 18 * 60]
+var AWAKE = [7 * 60, 23 * 60]
+
+function wrap(minute) { return ((minute % DAY) + DAY) % DAY }
+
+function clockText(minute) {
+  var m = wrap(Math.round(minute))
+  var pad = function(n) { return (n < 10 ? "0" : "") + n }
+  return pad(Math.floor(m / 60)) + ":" + pad(m % 60)
+}
+
+// "+0530" as `date +%z` prints it; null for anything else.
+function parseOffset(text) {
+  var match = String(text).match(/^([+-])(\d\d)(\d\d)$/)
+  return match ? (match[1] === "-" ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : null
+}
+
+function parseOffsets(text) {
+  var out = {}
+  String(text).split("\n").forEach(function(line) {
+    var fields = line.split(" ")
+    var offset = fields.length === 2 ? parseOffset(fields[1]) : null
+    if (offset !== null) out[fields[0]] = offset
+  })
+  return out
+}
+
+function hereCity(list, offsets, hereOffset) {
+  return list.filter(function(city) { return offsets[city.zone] === hereOffset && city.lat !== null })[0] || null
+}
+
+// How many of the cities are at work in each half hour of the day here.
+function workCounts(offsets, hereOffset) {
+  var counts = []
+  for (var slot = 0; slot < 48; slot++) {
+    counts.push(offsets.filter(function(offset) {
+      var local = wrap(slot * 30 + 15 - hereOffset + offset)
+      return local >= WORK[0] && local < WORK[1]
+    }).length)
+  }
+  return counts
+}
+
+// What a city's clock says when it is `minute` here, and on which day.
+function there(minute, offset, hereOffset) {
+  var local = minute - hereOffset + offset
+  return { minute: wrap(local), days: Math.floor(local / DAY) }
+}
+
+function offsetText(offset, hereOffset) {
+  var apart = offset - hereOffset
+  if (apart === 0) return ""
+  var size = Math.abs(apart)
+  return (apart < 0 ? "−" : "+") + Math.floor(size / 60) + (size % 60 ? ":" + (size % 60 < 10 ? "0" : "") + size % 60 : "") + "h"
+}
+
+function isoWeek(year, month, day) {
+  var date = new Date(Date.UTC(year, month, day))
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7))
+  return Math.ceil(((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7)
+}
+
+function dayOfYear(year, month, day) {
+  return Math.round((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / 86400000) + 1
+}
+
+// Six weeks of a month as day numbers, 0 for the cells outside it. `months` is
+// how far from the given month; `firstDay` is 0 for Sunday.
+function month(year, monthIndex, months, firstDay) {
+  var first = new Date(Date.UTC(year, monthIndex + months, 1))
+  var length = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+  var lead = (first.getUTCDay() - firstDay + 7) % 7
+  var days = []
+  for (var cell = 0; cell < 42; cell++) days.push(cell >= lead && cell < lead + length ? cell - lead + 1 : 0)
+  return { year: first.getUTCFullYear(), month: first.getUTCMonth(), days: days }
+}
+
+if (typeof module !== "undefined") module.exports = {
+  clockText: clockText, parseOffsets: parseOffsets, hereCity: hereCity,
+  workCounts: workCounts, there: there, offsetText: offsetText, isoWeek: isoWeek, dayOfYear: dayOfYear, month: month, WORK: WORK
+}

@@ -1,0 +1,269 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import "../kit"
+import "../state"
+import "../model/Icons.js" as Icons
+import "../model/Launcher.js" as Model
+import "../model/Title.js" as Title
+
+// The launcher: apps, open windows, sums, Meridian's panels and every entry of
+// Omarchy's menu, from one field. Empty, it shows what is opened most.
+Item {
+  id: view
+  required property var host
+  required property bool active
+  readonly property var strings: host.strings
+  readonly property int inset: Style.space(14)
+  readonly property int columns: 6
+  readonly property bool searching: field.text.trim() !== ""
+  readonly property color ink: Commons.Color.popups.text
+  implicitWidth: Style.space(680)
+  implicitHeight: body.y + (searching ? Math.max(Style.space(52), list.height) : grid.height) + foot.height + Style.space(6)
+
+  property int index: 0
+  property string armed: ""      // the final row that has been asked for once
+  property var used: ({})
+  property int revision: 0       // counts changes of the app list
+
+  // What there is to open, worked out while this is open. A closed launcher keeps what
+  // it showed, so it closes as it was and opens with little to change.
+  property var windows: []
+  property var favourites: []
+  Binding on windows { when: view.active; value: view.running(); restoreMode: Binding.RestoreNone }
+  Binding on favourites { when: view.active; value: { view.revision; return view.best() } restoreMode: Binding.RestoreNone }
+  function running() {
+    return Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland }).map(function(window) {
+      var app = Apps.who(window)
+      return { id: app.id, address: window.address, title: Title.clean(window.title), app: app.name, icon: Apps.picture(app), glyph: app.sign, space: window.workspace ? window.workspace.id : 0 }
+    })
+  }
+  // Until there are habits to go by, what is running now comes first.
+  function best() {
+    var library = Meridian.library, now = Date.now(), runs = windows.map(function(window) { return window.id })
+    return library ? library.sortedEntries("").map(function(row, at) { return { id: row.entry.id, name: library.entryName(row.entry), icon: row.entry.icon, habit: Model.habit(view.used, row.entry.id, now), runs: runs.indexOf(row.entry.id) >= 0, at: at } })
+      .sort(function(a, b) { return (b.habit - a.habit) || (b.runs - a.runs) || (a.at - b.at) }).slice(0, columns * 2) : []
+  }
+  property var menu: []
+  readonly property var panels: [["status/wifi", "wifi", Icons.wifi[4]], ["status/bluetooth", "bluetooth", Icons.bluetooth], ["status/sound", "sound", Icons.volume[2]], ["status", "controls", Icons.tune],
+    ["clock", "day", Icons.calendar], ["pulse", "load", Icons.pulse], ["settings", "settings", Icons.cog], ["settings/look", "settings.look", Icons.letters], ["settings/logo", "settings.logo", Icons.mark],
+    ["settings/bar", "settings.bar", Icons.bar], ["settings/cities", "settings.cities", Icons.city]].map(function(panel) {
+    return { kind: "panel", id: panel[0], label: strings.t(panel[1]), path: strings.t("panel." + panel[1]), words: strings.t("words." + panel[1]), glyph: panel[2], needs: [], unless: "" }
+  })
+
+  // Entries of Omarchy's menu can depend on the machine. The conditions of the ones
+  // found are tried then, once, and a row waits for its answer.
+  property var known: ({})
+  readonly property var matches: searching ? Model.results(field.text, Meridian.library ? Meridian.library.sortedEntries(field.text.trim()).map(function(row) {
+    return { id: row.entry.id, name: Meridian.library.entryName(row.entry), note: Meridian.library.entrySubtext(row.entry), icon: row.entry.icon, score: row.score }
+  }) : [], windows, panels.concat(menu), used, Date.now(), 24) : []
+  readonly property var results: matches.filter(function(row) {
+    return row.kind !== "menu" || (row.needs.every(function(test) { return view.known[test] === true }) && (!row.unless || view.known[row.unless] === false))
+  }).slice(0, 8)
+  onMatchesChanged: { index = 0; armed = ""; Qt.callLater(ask) }
+  function ask() {
+    if (tests.running) return
+    var open = []
+    matches.forEach(function(row) { if (row.kind === "menu") row.needs.concat(row.unless ? [row.unless] : []).forEach(function(test) { if (view.known[test] === undefined && open.indexOf(test) < 0) open.push(test) }) })
+    if (!open.length) return
+    tests.asked = open.slice(0, 24)
+    tests.command = ["bash", "-c", "for test; do if (eval \"$test\") >/dev/null 2>&1; then echo 1; else echo 0; fi; done", "bash"].concat(tests.asked)
+    tests.running = true
+  }
+  Process {
+    id: tests
+    property var asked: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var next = Object.assign({}, view.known), answers = text.trim().split("\n")
+        tests.asked.forEach(function(test, at) { next[test] = answers[at] === "1" })
+        view.known = next
+      }
+    }
+    onExited: Qt.callLater(view.ask)
+  }
+
+  FileView { id: stock; path: Quickshell.env("OMARCHY_PATH") + "/default/omarchy/omarchy-menu.jsonc"; printErrors: false; onLoaded: view.index_() }
+  FileView { id: mine; path: Quickshell.env("HOME") + "/.config/omarchy/extensions/omarchy-menu.jsonc"; printErrors: false; watchChanges: true; onFileChanged: reload(); onLoaded: view.index_() }
+  function index_() {
+    var more = {}
+    ;["reboot", "shutdown", "suspend", "logout"].forEach(function(name) { more["system." + name] = strings.t("words." + name) })
+    menu = Model.entries(stock.text(), mine.loaded ? mine.text() : "", more)
+  }
+  FileView {
+    id: habits
+    path: Quickshell.statePath("meridian-launches.json")
+    printErrors: false
+    atomicWrites: true
+    onLoaded: { try { view.used = JSON.parse(text()) || {} } catch (error) { view.used = {} } }
+  }
+  Connections { target: Meridian.library; function onAppsChanged() { view.revision++ } }
+
+  function shown() {
+    field.text = ""; index = 0; armed = ""; known = {}
+    if (Meridian.library) Meridian.library.refreshIcons()
+    field.forceActiveFocus()
+  }
+  function launch(id, name) {
+    used = Model.note(used, id, Date.now())
+    habits.setText(JSON.stringify(used))
+    Meridian.library.launch(id, name)
+  }
+  function run(row) {
+    if (!row) return
+    if (row.kind === "menu" && Model.final(row.key) && armed !== row.key) { armed = row.key; return }
+    if (row.kind === "panel") { Meridian.openAt.apply(Meridian, row.key.split("/")); return }
+    host.close()
+    if (row.kind === "app") launch(row.key, row.title)
+    else if (row.kind === "window") Apps.go(Apps.windowAt(row.key))
+    else if (row.kind === "sum") Quickshell.execDetached(["wl-copy", "--", row.key])
+    else Meridian.menu(row.key)
+  }
+  function enter() { if (searching) run(results[index]); else if (favourites[index]) { host.close(); launch(favourites[index].id, favourites[index].name) } }
+  function move(dx, dy) {
+    var last = (searching ? results.length : favourites.length) - 1
+    var next = searching ? index + (dy || 0) : index + dx + dy * columns
+    if (next >= 0 && next <= last) index = next
+    else if (searching && last >= 0) index = next < 0 ? last : 0
+    armed = ""
+  }
+
+  // ---- the field
+  Icon { id: glass; x: view.inset + Style.space(12); y: Style.space(23); size: Style.space(20); text: Icons.search; opacity: 0.55 }
+  Label {
+    anchors { left: field.left; leftMargin: Style.space(3); verticalCenter: glass.verticalCenter }
+    text: view.strings.t("launcher.placeholder")
+    visible: field.text === ""
+    opacity: Meridian.faint
+    font.pixelSize: Style.space(20)
+  }
+  TextInput {
+    id: field
+    anchors { left: glass.right; leftMargin: Style.space(14); right: parent.right; rightMargin: Style.space(24); verticalCenter: glass.verticalCenter }
+    height: Style.space(40)
+    verticalAlignment: TextInput.AlignVCenter
+    clip: true
+    color: view.ink
+    selectionColor: Meridian.accent
+    selectedTextColor: Meridian.accentInk
+    font { family: Style.font.family; pixelSize: Style.space(20) }
+    renderType: Text.NativeRendering
+    maximumLength: 200
+    focus: true
+    cursorDelegate: Rectangle { width: Style.space(2); radius: 1; color: Meridian.accent; visible: field.activeFocus }
+    Keys.priority: Keys.BeforeItem
+    Keys.onPressed: function(event) {
+      var control = event.modifiers & Qt.ControlModifier, bare = !view.searching
+      var move = event.key === Qt.Key_Down || (control && (event.key === Qt.Key_J || event.key === Qt.Key_N)) ? [0, 1] : event.key === Qt.Key_Up || (control && (event.key === Qt.Key_K || event.key === Qt.Key_P)) ? [0, -1]
+        : event.key === Qt.Key_Tab ? (bare ? [1, 0] : [0, 1]) : event.key === Qt.Key_Backtab ? (bare ? [-1, 0] : [0, -1])
+        : bare && event.key === Qt.Key_Right ? [1, 0] : bare && event.key === Qt.Key_Left ? [-1, 0] : null
+      if (move) view.move(move[0], move[1])
+      else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) view.enter()
+      else if (event.key === Qt.Key_Escape) { if (view.searching) field.text = ""; else view.host.close() }
+      else return
+      event.accepted = true
+    }
+  }
+  Rectangle { y: Style.space(66); x: view.inset; width: parent.width - x * 2; height: 1; color: view.ink; opacity: 0.09 }
+
+  Item {
+    id: body
+    y: Style.space(76)
+    x: view.inset
+    width: parent.width - x * 2
+
+    // ---- opened most. Cells that change what they show, like the lines below.
+    Grid {
+      id: grid
+      visible: !view.searching
+      columns: view.columns
+      Repeater {
+        model: view.columns * 2
+        Item {
+          id: cell
+          required property int index
+          readonly property var app: view.favourites[index] || null
+          readonly property bool held: view.index === index
+          visible: !!app
+          width: Math.floor(body.width / view.columns)
+          height: Style.space(98)
+          Rectangle { anchors { fill: parent; margins: Style.space(3) } radius: Style.space(14); color: view.ink; opacity: cell.held ? 0.11 : 0 }
+          AppIcon { id: face; anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(16); size: Style.space(44); icon: cell.app ? cell.app.icon : "" }
+          Label { anchors { top: face.bottom; topMargin: Style.space(8); horizontalCenter: parent.horizontalCenter } width: parent.width - Style.space(16); horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: cell.app ? cell.app.name : ""; font.pixelSize: Style.font.bodySmall; opacity: cell.held ? 1 : Math.max(0.75, Meridian.soft) }
+          MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPositionChanged: if (Meridian.pointed(over)) view.index = cell.index; onClicked: { view.index = cell.index; view.enter() } }
+        }
+      }
+    }
+
+    // ---- found, in eight lines: typing builds nothing.
+    Column {
+      id: list
+      visible: view.searching
+      width: parent.width
+      Repeater {
+        model: 8
+        Item {
+          id: line
+          required property int index
+          readonly property var row: view.results[index] || null
+          readonly property bool held: view.index === index
+          readonly property bool armed: !!row && view.armed === row.key
+          visible: !!row
+          width: list.width
+          height: Style.space(46)
+          Rectangle { anchors.fill: parent; radius: Style.space(12); color: line.armed ? Commons.Color.urgent : view.ink; opacity: line.held ? (line.armed ? 0.22 : 0.11) : 0 }
+          Rectangle { visible: line.held; x: Style.space(3); width: Style.space(3); height: Style.space(18); radius: width / 2; anchors.verticalCenter: parent.verticalCenter; color: Meridian.accent }
+          AppIcon { visible: !!line.row && !!line.row.icon; x: Style.space(16); anchors.verticalCenter: parent.verticalCenter; size: Style.space(28); icon: line.row ? line.row.icon : "" }
+          Rectangle {
+            visible: !!line.row && !line.row.icon
+            x: Style.space(16); width: Style.space(28); height: width; radius: Style.space(9)
+            anchors.verticalCenter: parent.verticalCenter
+            color: Util.alpha(view.ink, 0.10)
+            Icon { anchors.centerIn: parent; size: Style.space(15); text: !line.row ? "" : line.row.kind === "sum" ? Icons.calculator : line.row.glyph || Icons.open }
+          }
+          Label {
+            id: name
+            x: Style.space(56)
+            width: Math.min(implicitWidth, parent.width - x - kind.width - Style.space(40))
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: !line.row ? "" : line.armed ? view.strings.t("launcher.again").arg(line.row.title) : line.row.title
+            font { pixelSize: Style.font.title; weight: Font.Medium; features: ({ tnum: 1 }) }
+          }
+          Label {
+            anchors { left: name.right; leftMargin: Style.space(10); right: kind.left; rightMargin: Style.space(12); baseline: name.baseline }
+            elide: Text.ElideRight
+            text: line.row && !line.armed && line.row.note !== line.row.title ? line.row.note : ""
+            opacity: Meridian.soft
+          }
+          Label {
+            id: kind
+            anchors { right: parent.right; rightMargin: Style.space(16); verticalCenter: parent.verticalCenter }
+            text: !line.row ? "" : line.row.kind === "window" ? (line.row.space > 0 ? view.strings.t("launcher.window").arg((line.row.space - 1) % 10 + 1) : view.strings.t("launcher.window.away")) : view.strings.t("launcher." + line.row.kind)
+            opacity: Meridian.faint
+            font.pixelSize: Style.font.bodySmall
+          }
+          MouseArea { id: onLine; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPositionChanged: if (Meridian.pointed(onLine) && view.index !== line.index) { view.index = line.index; view.armed = "" } onClicked: { view.index = line.index; view.run(line.row) } }
+        }
+      }
+    }
+    Label {
+      visible: view.searching && !view.results.length
+      height: Style.space(52)
+      x: Style.space(16)
+      verticalAlignment: Text.AlignVCenter
+      text: view.strings.t("launcher.nothing").arg(field.text.trim())
+      opacity: Meridian.soft
+    }
+  }
+
+  Item {
+    id: foot
+    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+    height: Style.space(36)
+    Label { anchors { right: parent.right; rightMargin: view.inset + Style.space(12); verticalCenter: parent.verticalCenter } text: view.strings.t(!view.searching ? "launcher.hint" : view.results[view.index] && view.results[view.index].kind === "sum" ? "launcher.hint.sum" : "launcher.hint.found"); opacity: Meridian.faint; font.pixelSize: Style.font.bodySmall }
+  }
+}

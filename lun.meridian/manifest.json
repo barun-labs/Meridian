@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "lun.meridian",
+  "name": "Meridian",
+  "version": "2.1.0",
+  "author": "lun",
+  "description": "A desktop that lives by the sun: a sky line under the bar, the day across time zones, a control centre, a launcher, and settings for all of it",
+  "kinds": [
+    "service",
+    "bar-widget",
+    "menu"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml",
+    "menu": "Summoned.qml"
+  },
+  "barWidget": {
+    "displayName": "Meridian",
+    "description": "Set \"part\" to mark, spaces, title, clock, pulse or status",
+    "category": "Meridian",
+    "allowMultiple": true,
+    "defaultSection": "center"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.osd"
+  }
+}

@@ -1,0 +1,6 @@
+singleton Meridian 2.0 Meridian.qml
+singleton Prefs 2.0 Prefs.qml
+singleton Apps 2.0 Apps.qml
+singleton Controls 2.0 Controls.qml
+singleton Load 2.0 Load.qml
+singleton Osd 2.0 Osd.qml
