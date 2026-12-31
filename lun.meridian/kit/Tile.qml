@@ -34,7 +34,7 @@ Item {
       color: root.on ? Meridian.accent : Util.alpha(Commons.Color.popups.text, 0.12)
       scale: body.down ? 0.94 : 1
       Behavior on color { ColorAnimation { duration: Look.time(140) } }
-      Icon { anchors.centerIn: parent; text: root.icon; size: Style.space(17); color: root.on ? Meridian.accentInk : Commons.Color.popups.text }
+      Icon { anchors.centerIn: parent; text: root.icon; plain: root.on; size: Style.space(17); color: root.on ? Meridian.accentInk : Commons.Color.popups.text }
     }
     Column {
       anchors { left: disc.right; leftMargin: Style.space(10); right: parent.right; verticalCenter: parent.verticalCenter }

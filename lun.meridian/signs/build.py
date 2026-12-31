@@ -54,6 +54,12 @@ for family, source, column, codes, extra in SETS:
     keep = Options(); keep.layout_features = []; keep.hinting = False; keep.name_IDs = [1, 2, 4, 6]; keep.notdef_outline = True
     cutter = Subsetter(keep); cutter.populate(unicodes=set(want.values())); cutter.subset(font)
     # A place past U+FFFF needs a table of its own.
+    if family == "Phosphor Fill":   # which has these cut out of a square
+        bold = TTFont(src / "ph/Phosphor-Bold.ttf"); bolds, places = phosphor("bold"), bold.getBestCmap()
+        for row in rows:
+            if row[1] in ("plus", "minus", "check", "x"):
+                to, came = names[want[row[0]]], places[bolds[row[1] + "-bold"]]
+                font["glyf"][to] = bold["glyf"][came]; font["hmtx"][to] = bold["hmtx"][came]
     from fontTools.ttLib.tables._c_m_a_p import cmap_format_12
     table = cmap_format_12(12); table.platformID, table.platEncID, table.language, table.format, table.reserved, table.length, table.nGroups = 3, 10, 0, 12, 0, 0, 0
     table.cmap = {signs[name]: names[code] for name, code in want.items()}
