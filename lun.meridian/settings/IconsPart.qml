@@ -52,11 +52,11 @@ Column {
         title: page.strings.t("signs." + modelData, modelData)
         on: Prefs.signs === modelData
         onPressed: Prefs.put("signs", modelData)
-        FontLoader { id: face; source: sample.named ? Look.fileOf(sample.modelData) : "" }
+        Loader { id: face; active: sample.named; sourceComponent: FontLoader { source: Look.fileOf(sample.modelData) } }
         Row {
           anchors { centerIn: parent; verticalCenterOffset: Style.space(5) }
           spacing: Style.space(9)
-          Repeater { model: page.signs; Icon { required property string modelData; text: modelData; set: sample.modelData; size: Style.space(18); visible: !sample.named || face.status === FontLoader.Ready } }
+          Repeater { model: page.signs; Icon { required property string modelData; text: modelData; set: sample.modelData; size: Style.space(18); visible: !sample.named || !!face.item && face.item.status === FontLoader.Ready } }
         }
       }
     }

@@ -7,6 +7,15 @@ var PARTS = { mark: "logo", spaces: "spaces", title: "spaces", clock: "clock", p
 var OFTEN = ["own", "divider"]
 var HOME = "lun.meridian"
 
+// The keys in one order, as the file is written with: an entry is the same however it was made.
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted)
+  if (!value || typeof value !== "object") return value
+  var out = {}
+  Object.keys(value).sort().forEach(function(key) { out[key] = sorted(value[key]) })
+  return out
+}
+
 // null for a file without a bar.
 function read(text) {
   var raw
@@ -15,7 +24,7 @@ function read(text) {
   if (!layout || typeof layout !== "object") return null
   var out = {}
   SECTIONS.forEach(function(name) {
-    out[name] = (Array.isArray(layout[name]) ? layout[name] : []).map(function(entry) { return typeof entry === "string" ? { id: entry } : entry }).filter(function(entry) { return entry && typeof entry.id === "string" })
+    out[name] = (Array.isArray(layout[name]) ? layout[name] : []).map(function(entry) { return typeof entry === "string" ? { id: entry } : sorted(entry) }).filter(function(entry) { return entry && typeof entry.id === "string" })
   })
   return out
 }
@@ -45,12 +54,12 @@ function carry(layout, section, at, by) {
   return { layout: move(layout, section, at, next, place), section: next, at: place }
 }
 function without(layout, section, at) { var next = copy(layout); next[section].splice(at, 1); return next }
-function add(layout, section, entry) { var next = copy(layout); next[section].push(entry); return next }
+function add(layout, section, entry) { var next = copy(layout); next[section].push(sorted(entry)); return next }
 // Other settings for one of them. "" takes a setting away.
 function change(layout, section, at, some) {
   var next = copy(layout), entry = Object.assign({}, next[section][at], some)
   Object.keys(entry).forEach(function(key) { if (entry[key] === "" || entry[key] === undefined) delete entry[key] })
-  next[section][at] = entry
+  next[section][at] = sorted(entry)
   return next
 }
 function there(layout, id, part) { return SECTIONS.some(function(name) { return layout[name].some(function(entry) { return entry.id === id && (part === undefined || entry.part === part) }) }) }

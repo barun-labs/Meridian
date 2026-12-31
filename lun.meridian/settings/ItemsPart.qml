@@ -53,7 +53,7 @@ Column {
     return known ? String(known.barWidget && known.barWidget.description || known.description || "").slice(0, 200) : ""
   }
 
-  // ---- dragging: { section, at, x, y, to, index }
+  // ---- dragging: { section, at, dx, dy, to, index }
   property var drag: null
   function pull(name, index, chip, x, y) {
     var at = chip.mapToItem(page, x, y), best = null
@@ -62,7 +62,7 @@ Column {
       if (!best || off < best.off) best = { off: off, row: row }
     }
     var fits = Items.fits(layout[name][index], best.row.modelData)
-    drag = { section: name, at: index, x: at.x, y: at.y, to: fits ? best.row.modelData : "", index: fits ? best.row.slot(at.x, at.y) : -1 }
+    drag = { section: name, at: index, dx: x, dy: y, to: fits ? best.row.modelData : "", index: fits ? best.row.slot(at.x, at.y) : -1 }
   }
   function drop() {
     var last = drag
@@ -86,6 +86,7 @@ Column {
         for (var i = 0; i < chips.count; i++) { var one = chips.itemAt(i), at = one.mapFromItem(page, x, y); if (at.y < -Style.space(3) || at.y <= one.height + Style.space(3) && at.x < one.width / 2) return i }
         return chips.count
       }
+      z: page.drag && page.drag.section === modelData ? 1 : 0
       width: page.width
       height: Math.max(Style.space(44), flow.height + Style.space(14))
       Rectangle { anchors.fill: parent; radius: Style.space(12); color: row.aimed ? Meridian.accent : Commons.Color.popups.text; opacity: row.aimed ? 0.14 : 0.045 }
@@ -109,20 +110,27 @@ Column {
             buttons: Qt.LeftButton | Qt.RightButton
             width: inside.width + Style.space(22)
             height: Style.space(30)
-            opacity: lifted ? 0.35 : 1
+            z: lifted ? 1 : 0
             onPressed: function(button) { button === Qt.RightButton ? page.remove(row.modelData, index) : page.pick(on ? "" : row.modelData, on ? -1 : index) }
             onPulled: function(x, y) { page.pull(row.modelData, index, chip, x, y) }
             onDropped: page.drop()
             function carry(by) { page.carry(row.modelData, index, by) }
             function away() { page.remove(row.modelData, index) }
-            Rectangle { anchors.fill: parent; radius: Style.space(10); color: chip.on ? Meridian.accent : Commons.Color.popups.text; opacity: chip.on ? 1 : chip.held ? 0.17 : 0.10 }
-            Row {
-              id: inside
-              anchors.centerIn: parent
-              spacing: Style.space(6)
-              AppIcon { visible: chip.one.part === "own" && !!chip.one.app; anchors.verticalCenter: parent.verticalCenter; size: Style.space(17); readonly property var entry: visible ? DesktopEntries.byId(chip.one.app) : null; icon: entry ? entry.icon : ""; app: chip.one.app || "" }
-              Icon { visible: chip.sign !== ""; anchors.verticalCenter: parent.verticalCenter; size: Style.space(14); text: chip.sign; plain: chip.on; color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; opacity: chip.on || pictured ? 1 : 0.75 }
-              Label { anchors.verticalCenter: parent.verticalCenter; text: page.title(chip.one); color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; font { pixelSize: Style.font.bodySmall; weight: Font.Medium } }
+            Item {
+              // Goes with the pointer while it is dragged. The chip itself stays and listens.
+              x: chip.lifted ? page.drag.dx - chip.width / 2 : 0
+              y: chip.lifted ? page.drag.dy - chip.height / 2 : 0
+              width: chip.width; height: chip.height
+              Rectangle { visible: chip.lifted; anchors.fill: parent; radius: Style.space(10); color: Meridian.palette.ground; border { width: 1; color: Meridian.accent } }
+              Rectangle { anchors.fill: parent; radius: Style.space(10); color: chip.on ? Meridian.accent : Commons.Color.popups.text; opacity: chip.on ? 1 : chip.held ? 0.17 : 0.10 }
+              Row {
+                id: inside
+                anchors.centerIn: parent
+                spacing: Style.space(6)
+                AppIcon { visible: chip.one.part === "own" && !!chip.one.app; anchors.verticalCenter: parent.verticalCenter; size: Style.space(17); readonly property var entry: visible ? DesktopEntries.byId(chip.one.app) : null; icon: entry ? entry.icon : ""; app: chip.one.app || "" }
+                Icon { visible: chip.sign !== ""; anchors.verticalCenter: parent.verticalCenter; size: Style.space(14); text: chip.sign; plain: chip.on; color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; opacity: chip.on || pictured ? 1 : 0.75 }
+                Label { anchors.verticalCenter: parent.verticalCenter; text: page.title(chip.one); color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; font { pixelSize: Style.font.bodySmall; weight: Font.Medium } }
+              }
             }
             // Where the dragged one would go.
             Rectangle { visible: row.aimed && page.drag.index === chip.index; x: -Style.space(4); width: Style.space(2); height: parent.height; radius: 1; color: Meridian.accent }

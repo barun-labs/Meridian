@@ -42,7 +42,9 @@ Item {
     font { family: Style.font.family; pixelSize: Style.font.body }
     renderType: Text.NativeRendering
     cursorDelegate: Rectangle { width: Style.space(2); radius: 1; color: Meridian.accent; visible: input.activeFocus }
-    onAccepted: root.accepted()
+    // Kept from the panel, which would press what the cursor is on: this very field.
+    Keys.onReturnPressed: root.accepted()
+    Keys.onEnterPressed: root.accepted()
     Keys.onEscapePressed: { if (text !== "") text = ""; else root.escaped() }
     Keys.onDownPressed: root.moved(1)
     Keys.onUpPressed: root.moved(-1)

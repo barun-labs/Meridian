@@ -25,7 +25,7 @@ Column {
     return out.sort(function(a, b) { return a.at - b.at || a.name.length - b.name.length }).slice(0, across * 4)
   }
   // Something to begin with.
-  readonly property var first: "home rocket star heart bolt fire coffee leaf compass anchor planet weather-night shield crown diamond paw flower music gamepad camera palette code console server cloud terminal folder web earth atom infinity ghost robot alien pizza".split(" ").map(function(name) { var line = "\n" + name.replace(/-/g, " ") + "\t", text = all.loaded ? "\n" + all.text() : "", at = text.indexOf(line); return at < 0 ? null : { name: name, sign: text.slice(at + line.length, text.indexOf("\n", at + 1)) } }).filter(Boolean)
+  readonly property var first: "home rocket star heart lightning-bolt fire coffee leaf compass anchor planet weather-night shield crown diamond paw flower music gamepad camera palette code console server cloud terminal folder web earth atom infinity ghost robot alien pizza".split(" ").map(function(name) { var line = "\n" + name.replace(/-/g, " ") + "\t", text = all.loaded ? "\n" + all.text() : "", at = text.indexOf(line); return at < 0 ? null : { name: name, sign: text.slice(at + line.length, text.indexOf("\n", at + 1)) } }).filter(Boolean)
   FileView { id: all; path: Meridian.path(Qt.resolvedUrl("../data/signs.txt")); printErrors: false }
   Field { id: field; width: parent.width; icon: Icons.search; hint: root.strings.t("signs.find"); onAccepted: if (root.hits.length) root.chosen(root.hits[0].sign); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
   Grid {

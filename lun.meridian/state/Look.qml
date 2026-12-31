@@ -26,9 +26,9 @@ Singleton {
   // icon font of Omarchy; "Colour" is pictures, with the filled signs where one ink is needed.
   readonly property var sets: ["Material", "Colour", "Symbols", "Symbols Fill", "Phosphor", "Phosphor Thin", "Phosphor Light", "Phosphor Bold", "Phosphor Fill", "Lucide", "Tabler"]
   function family(set) { return "Meridian " + (set === "Colour" ? "Phosphor Fill" : set) }
-  function ready(set) { return set === Prefs.signs ? signs.status === FontLoader.Ready : Meridian.samples }
+  function ready(set) { return set === Prefs.signs ? !!signs.object && signs.object.status === FontLoader.Ready : Meridian.samples }
   function fileOf(set) { return Qt.resolvedUrl("../signs/" + (set === "Colour" ? "Phosphor Fill" : set).replace(/ /g, "") + ".ttf") }
-  FontLoader { id: signs; source: root.sets.indexOf(Prefs.signs) > 0 ? root.fileOf(Prefs.signs) : "" }
+  Instantiator { id: signs; model: root.sets.indexOf(Prefs.signs) > 0 ? [root.fileOf(Prefs.signs)] : []; FontLoader { required property url modelData; source: modelData } }
 
   // Where a glyph's ink is, for a font size of one: its middle, and its longer side.
   property var inks: ({})
