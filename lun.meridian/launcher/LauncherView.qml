@@ -117,9 +117,13 @@ Item {
 
   function shown() {
     field.text = ""; index = 0; armed = ""; known = {}
-    if (Meridian.library) Meridian.library.refreshIcons()
+    if (Date.now() - looked > 300000) look.restart()
     field.forceActiveFocus()
   }
+  // Omarchy hears of new apps by itself, and of their pictures when it is asked: a thousand
+  // files, so not while this opens and not every time.
+  property double looked: 0
+  Timer { id: look; interval: 900; onTriggered: { view.looked = Date.now(); if (Meridian.library) Meridian.library.refreshIcons() } }
   function launch(id, name) {
     used = Model.note(used, id, Date.now())
     habits.setText(JSON.stringify(used))

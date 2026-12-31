@@ -120,9 +120,9 @@ Lifted {
       }
     }
     z: 1
-    visible: arriving.running
+    // Drawn along while the parts are built: into a picture is another way to the graphics card.
+    visible: arriving.running || stage.warming
     sourceItem: scene
-    hideSource: visible
     width: scene.width; height: scene.height
     y: Prefs.arrival === "slide" ? (1 - shown) * (stage.edge === "bottom" ? Style.space(8) : -Style.space(8)) : 0
     transform: Scale {
@@ -131,12 +131,13 @@ Lifted {
       origin { x: stage.edge === "left" ? picture.by : stage.edge === "right" ? picture.width - picture.by : picture.width / 2; y: stage.edge === "bottom" ? picture.height - picture.by : stage.upright ? picture.height / 2 : picture.by }
     }
     // Seen from the first frame, coming and going: a fade from nothing wastes one.
-    opacity: stage.open ? Math.min(1, 0.4 + shown * 2) : shown * 0.9
+    opacity: stage.open ? Math.min(1, 0.4 + shown * 2) : arriving.running ? shown * 0.9 : 0.004
   }
   Item {
     id: scene
     width: card.width + stage.shade * 2; height: card.height + stage.shade * 2
-    opacity: stage.open || arriving.running ? 1 : stage.warming ? 0.004 : 0
+    // Its picture stands for it then. Not by hideSource, which asks every item in it as well.
+    opacity: arriving.running ? 0 : stage.open ? 1 : stage.warming ? 0.004 : 0
 
     RectangularShadow { visible: Look.dusk > 0; anchors.fill: card; radius: card.radius; blur: Style.space(34); offset.y: Style.space(8); color: Qt.rgba(0, 0, 0, Math.min(0.9, (Meridian.light ? 0.20 : 0.42) * Look.dusk)) }
     Rectangle {
