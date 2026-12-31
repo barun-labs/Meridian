@@ -64,6 +64,8 @@ desktop/lab/lab down
 
 ## Licences
 
-The bundled fonts and icons keep their own: `lun.meridian/type/OFL-*.txt` and `lun.meridian/signs/LICENSES.txt`.
+Meridian is under the MIT licence, see `LICENSE`.
+
+The bundled fonts and icons keep their own. `lun.meridian/signs/LICENSES.txt` and `lun.meridian/type/OFL-*.txt` say what comes from where, and the full texts are in `LICENSES/`. The logos of programs are the marks of their makers.
 
 The city list (`lun.meridian/data/cities.txt`) is made from [GeoNames](https://www.geonames.org), CC BY 4.0, shortened to larger cities. The names in `lun.meridian/data/signs.txt` come from [Nerd Fonts](https://www.nerdfonts.com).
