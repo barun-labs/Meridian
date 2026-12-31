@@ -58,9 +58,11 @@ Item {
     var shape = Model.SHAPE[name]
     return { title: strings.t("set." + name), more: [strings.t("set." + name + ".note", ""), strings.t("page." + shape.on.split("/")[0]), strings.t("page." + shape.on.split("/")[0] + ".about")].concat((shape.of || shape.pick || []).map(function(option) { return strings.t("opt." + name + "." + option, strings.t("opt." + option, "")) })).join(" ") }
   }
+  // The bar's items are in Omarchy's own file, and have a way back of their own.
+  readonly property var history: special.item && special.item.past ? special.item : Prefs
   readonly property var hits: searching ? Model.find(search.text, words).slice(0, 14) : []
 
-  Shortcut { sequences: ["Ctrl+Z"]; enabled: view.active; onActivated: Prefs.undo() }
+  Shortcut { sequences: ["Ctrl+Z"]; enabled: view.active; onActivated: view.history.undo() }
   Shortcut { sequences: ["Ctrl+F", "/"]; enabled: view.active && keys.activeFocus; onActivated: search.press() }
 
   Page {
@@ -161,7 +163,7 @@ Item {
       y: Style.space(24)
       spacing: Style.space(6)
       Button_ { visible: view.changedHere && !view.searching && view.page !== "looks"; text: view.strings.t("settings.reset"); onPressed: Prefs.reset(view.here) }
-      Round { size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15); enabled: Prefs.past.length > 0; onPressed: Prefs.undo() }
+      Round { size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15); enabled: view.history.past.length > 0; onPressed: view.history.undo() }
     }
     Flickable {
       id: scroll
@@ -216,9 +218,9 @@ Item {
 
     Component { id: looks; LooksPart { strings: view.strings } }
     Component { id: faces; FacesPart { strings: view.strings } }
-    Component { id: icons; IconsPart { strings: view.strings; host: view.host } }
+    Component { id: icons; IconsPart { strings: view.strings; host: view.host; active: view.active } }
     Component { id: logo; LogoPart { strings: view.strings } }
-    Component { id: items; ItemsPart { strings: view.strings; active: view.active } }
+    Component { id: items; ItemsPart { strings: view.strings; active: view.active; onTurn: function(to) { view.turn(to) } } }
     Component { id: cities; CitiesPart { strings: view.strings; onDone: Meridian.rest(); onEscaped: view.host.close() } }
     Component { id: chords; KeysPart { strings: view.strings } }
     Component { id: edge; Setting { title: view.strings.t("bar.edge"); Choice { options: ["top", "bottom", "left", "right"].map(function(edge) { return [edge, view.strings.t("bar.edge." + edge)] }); value: view.host.edge; onChosen: function(value) { Meridian.moveBar(value) } } } }

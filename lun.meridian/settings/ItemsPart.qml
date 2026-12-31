@@ -1,0 +1,242 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import "../kit"
+import "../state"
+import "../model/Icons.js" as Icons
+import "../model/Items.js" as Items
+import "../model/Settings.js" as Model
+
+// What stands in the bar and where: dragged into place, or moved with Ctrl and the
+// arrows, across every section and into the drawer of the tray. It is Omarchy's own
+// layout that is changed, so its commands and other plugins see the same.
+Column {
+  id: page
+  required property var strings
+  required property bool active
+  property var layout: null
+  property var past: []
+  property string section: ""      // of the one picked, whose settings are shown below
+  property int at: -1
+  readonly property var entry: layout && section && layout[section][at] || null
+  property string adding: ""       // the section something new goes into
+  property var catalogue: []
+  spacing: Style.space(8)
+
+  // ---- the file
+  FileView { id: file; path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: page.take() }
+  function take() { var next = Items.read(file.text()); if (next && !save.running && !writer.running && !Model.same(next, layout)) { layout = next; section = ""; at = -1 } }
+  Timer { id: save; interval: 500; onTriggered: { writer.command = ["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(page.layout)]; writer.running = true } }
+  Process { id: writer; onExited: file.reload() }
+  onActiveChanged: if (!active && save.running) { save.stop(); save.triggered() }
+  Component.onDestruction: if (save.running) { save.stop(); Quickshell.execDetached(["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(layout)]) }
+  Process { running: true; command: ["omarchy-plugin-catalog"]; stdout: StdioCollector { onStreamFinished: { try { page.catalogue = JSON.parse(text) } catch (error) {} } } }
+
+  function become(next) { if (Model.same(next, layout)) return; past = past.slice(-39).concat([layout]); layout = next; save.restart() }
+  function undo() { if (!past.length) return; layout = past[past.length - 1]; past = past.slice(0, -1); section = ""; at = -1; save.restart() }
+  function set(some) { if (entry) become(Items.change(layout, section, at, some)) }
+  function pick(name, index) { adding = ""; section = name; at = index }
+  function remove(name, index) { section = ""; at = -1; become(Items.without(layout, name, index)) }
+  function carry(name, index, by) { var next = Items.carry(layout, name, index, by); become(next.layout); section = next.section; at = next.at; adding = ""; Qt.callLater(function() { var row = rows.itemAt(Items.SECTIONS.indexOf(next.section)); Meridian.cursor = row ? row.chip(next.at) : null }) }
+
+  function title(entry) {
+    if (entry.id !== Items.HOME) { var known = catalogue.filter(function(plugin) { return plugin.id === entry.id })[0]; return known && known.barWidget && known.barWidget.displayName || entry.id }
+    if (entry.part !== "own") return strings.t("part." + entry.part, String(entry.part || entry.id))
+    var app = entry.app ? DesktopEntries.byId(entry.app) : null
+    return String(app ? app.name : entry.text || (entry.act ? strings.t("act." + entry.act) : entry.run) || strings.t("part.own")).slice(0, 40)
+  }
+  function about(entry) {
+    if (entry.id === Items.HOME) return strings.t("part." + entry.part + ".about", "")
+    var known = catalogue.filter(function(plugin) { return plugin.id === entry.id })[0]
+    return known ? String(known.barWidget && known.barWidget.description || known.description || "").slice(0, 200) : ""
+  }
+
+  // ---- dragging: { section, at, x, y, to, index }
+  property var drag: null
+  function pull(name, index, chip, x, y) {
+    var at = chip.mapToItem(page, x, y), best = null
+    for (var i = 0; i < rows.count; i++) {
+      var row = rows.itemAt(i), top = row.mapToItem(page, 0, 0).y, off = at.y < top ? top - at.y : at.y > top + row.height ? at.y - top - row.height : 0
+      if (!best || off < best.off) best = { off: off, row: row }
+    }
+    var fits = Items.fits(layout[name][index], best.row.modelData)
+    drag = { section: name, at: index, x: at.x, y: at.y, to: fits ? best.row.modelData : "", index: fits ? best.row.slot(at.x, at.y) : -1 }
+  }
+  function drop() {
+    var last = drag
+    drag = null
+    if (!last || !last.to) return
+    section = ""; at = -1
+    become(Items.move(layout, last.section, last.at, last.to, last.index))
+  }
+
+  Repeater {
+    id: rows
+    model: Items.SECTIONS
+    Item {
+      id: row
+      required property string modelData
+      readonly property var list: page.layout ? page.layout[modelData] : []
+      readonly property bool aimed: !!page.drag && page.drag.to === modelData
+      function chip(at) { return chips.itemAt(at) }
+      // The place among them that a point is at.
+      function slot(x, y) {
+        for (var i = 0; i < chips.count; i++) { var one = chips.itemAt(i), at = one.mapFromItem(page, x, y); if (at.y < -Style.space(3) || at.y <= one.height + Style.space(3) && at.x < one.width / 2) return i }
+        return chips.count
+      }
+      width: page.width
+      height: Math.max(Style.space(44), flow.height + Style.space(14))
+      Rectangle { anchors.fill: parent; radius: Style.space(12); color: row.aimed ? Meridian.accent : Commons.Color.popups.text; opacity: row.aimed ? 0.14 : 0.045 }
+      Label { x: Style.space(14); y: Style.space(14); width: Style.space(112); elide: Text.ElideRight; text: page.strings.t("section." + row.modelData); opacity: Meridian.soft; font { pixelSize: Style.font.bodySmall; weight: Font.DemiBold } }
+      Flow {
+        id: flow
+        anchors { left: parent.left; leftMargin: Style.space(130); right: more.left; rightMargin: Style.space(8) }
+        y: Style.space(7)
+        spacing: Style.space(6)
+        Repeater {
+          id: chips
+          model: row.list.length
+          Press {
+            id: chip
+            required property int index
+            readonly property var one: row.list[index] || ({ id: "" })
+            readonly property bool on: page.section === row.modelData && page.at === index
+            readonly property bool lifted: !!page.drag && page.drag.section === row.modelData && page.drag.at === index
+            readonly property string sign: one.id !== Items.HOME ? "" : one.part === "own" ? one.sign || (one.app ? "" : Icons.star) : ({ mark: Icons.mark, spaces: Icons.spaces, title: Icons.letters, clock: Icons.clock, pulse: Icons.pulse, status: Icons.tune, song: Icons.music, divider: Icons.minus })[one.part] || ""
+            movable: true
+            buttons: Qt.LeftButton | Qt.RightButton
+            width: inside.width + Style.space(22)
+            height: Style.space(30)
+            opacity: lifted ? 0.35 : 1
+            onPressed: function(button) { button === Qt.RightButton ? page.remove(row.modelData, index) : page.pick(on ? "" : row.modelData, on ? -1 : index) }
+            onPulled: function(x, y) { page.pull(row.modelData, index, chip, x, y) }
+            onDropped: page.drop()
+            function carry(by) { page.carry(row.modelData, index, by) }
+            function away() { page.remove(row.modelData, index) }
+            Rectangle { anchors.fill: parent; radius: Style.space(10); color: chip.on ? Meridian.accent : Commons.Color.popups.text; opacity: chip.on ? 1 : chip.held ? 0.17 : 0.10 }
+            Row {
+              id: inside
+              anchors.centerIn: parent
+              spacing: Style.space(6)
+              AppIcon { visible: chip.one.part === "own" && !!chip.one.app; anchors.verticalCenter: parent.verticalCenter; size: Style.space(17); readonly property var entry: visible ? DesktopEntries.byId(chip.one.app) : null; icon: entry ? entry.icon : ""; app: chip.one.app || "" }
+              Icon { visible: chip.sign !== ""; anchors.verticalCenter: parent.verticalCenter; size: Style.space(14); text: chip.sign; plain: chip.on; color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; opacity: chip.on || pictured ? 1 : 0.75 }
+              Label { anchors.verticalCenter: parent.verticalCenter; text: page.title(chip.one); color: chip.on ? Meridian.accentInk : Commons.Color.popups.text; font { pixelSize: Style.font.bodySmall; weight: Font.Medium } }
+            }
+            // Where the dragged one would go.
+            Rectangle { visible: row.aimed && page.drag.index === chip.index; x: -Style.space(4); width: Style.space(2); height: parent.height; radius: 1; color: Meridian.accent }
+            Rectangle { visible: row.aimed && page.drag.index === row.list.length && chip.index === row.list.length - 1; x: parent.width + Style.space(2); width: Style.space(2); height: parent.height; radius: 1; color: Meridian.accent }
+          }
+        }
+      }
+      Label { visible: !row.list.length; x: Style.space(130); anchors.verticalCenter: parent.verticalCenter; text: page.strings.t("section.empty"); opacity: Meridian.faint; font.pixelSize: Style.font.bodySmall }
+      Round { id: more; anchors { right: parent.right; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter } size: Style.space(28); iconSize: Style.space(12); icon: Icons.plus; on: page.adding === row.modelData; onPressed: { page.section = ""; page.at = -1; page.adding = on ? "" : row.modelData } }
+    }
+  }
+  Label { visible: !page.adding && !page.entry; width: parent.width; topPadding: Style.space(4); wrapMode: Text.WordWrap; text: page.strings.t("items.hint"); opacity: Meridian.soft; font.pixelSize: Style.font.bodySmall }
+
+  // ---- something new
+  Loader {
+    active: page.adding !== ""
+    visible: active
+    width: parent.width
+    sourceComponent: Column {
+      spacing: Style.space(8)
+      topPadding: Style.space(6)
+      readonly property var offers: Items.offers(page.layout, page.catalogue, function(part) { return page.strings.t("part." + part) }, function(part) { return page.strings.t("part." + part + ".about", "") }).filter(function(offer) { var typed = filter.text.trim().toLowerCase(); return !typed || (offer.name + " " + offer.about).toLowerCase().indexOf(typed) >= 0 }).filter(function(offer) { return Items.fits(offer, page.adding) })
+      function put(offer) {
+        var entry = { id: offer.id }, section = page.adding
+        if (offer.part) entry.part = offer.part
+        page.become(Items.add(page.layout, section, entry))
+        if (offer.part === "own" || offer.id === "omarchy.spacer") page.pick(section, page.layout[section].length - 1)
+        Meridian.rest()
+      }
+      Field { id: filter; width: parent.width; icon: Icons.search; hint: page.strings.t("items.find").arg(page.strings.t("section." + page.adding)); onAccepted: if (parent.offers.length) parent.put(parent.offers[0]); onDone: Meridian.rest(); onEscaped: { page.adding = ""; Meridian.rest() } }
+      Grid {
+        columns: 2
+        spacing: Style.space(8)
+        Repeater {
+          model: parent.parent.offers
+          Press {
+            id: offer
+            required property var modelData
+            width: Math.floor((page.width - Style.space(8)) / 2)
+            height: Style.space(50)
+            onPressed: parent.parent.put(modelData)
+            Rectangle { anchors.fill: parent; radius: Style.space(12); color: Commons.Color.popups.text; opacity: offer.held ? 0.13 : 0.06 }
+            Label { x: Style.space(14); y: Style.space(8); width: parent.width - Style.space(50); elide: Text.ElideRight; text: offer.modelData.name; font.weight: Font.DemiBold }
+            Label { x: Style.space(14); y: Style.space(27); width: parent.width - Style.space(50); elide: Text.ElideRight; text: offer.modelData.about; opacity: Meridian.soft; font.pixelSize: Style.font.caption }
+            Icon { anchors { right: parent.right; rightMargin: Style.space(14); verticalCenter: parent.verticalCenter } size: Style.space(13); text: Icons.plus; opacity: offer.held ? 1 : 0.45 }
+          }
+        }
+      }
+    }
+  }
+
+  // ---- the one picked
+  Loader {
+    active: !!page.entry
+    visible: active
+    width: parent.width
+    sourceComponent: Column {
+      topPadding: Style.space(6)
+      Setting {
+        title: page.entry ? page.title(page.entry) : ""
+        note: page.entry ? page.about(page.entry) : ""
+        Row {
+          spacing: Style.space(8)
+          readonly property string about: page.entry && page.entry.id === Items.HOME ? Items.PARTS[page.entry.part] || "" : ""
+          Button_ { visible: parent.about !== ""; text: page.strings.t("settings.open"); onPressed: page.turn(parent.about) }
+          Button_ { text: page.strings.t("items.remove"); onPressed: page.remove(page.section, page.at) }
+        }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === "omarchy.spacer"
+        title: page.strings.t("items.space")
+        Dial { value: page.entry && page.entry.size !== undefined ? page.entry.size : 12; from: 0; to: 200; step: 4; text: page.strings.t("unit.px").arg(Commons.I18n.formatNumber(value)); onMoved: function(value) { page.set({ size: value }) } }
+      }
+      Loader {
+        // Made anew for each button, whose fields start with what it has.
+        id: editor
+        readonly property string which: page.entry && page.entry.id === Items.HOME && page.entry.part === "own" ? page.section + page.at : ""
+        width: parent.width
+        sourceComponent: which ? button : null
+        onWhichChanged: { active = false; active = true }
+      }
+    }
+  }
+  signal turn(string to)
+
+  // ---- a button of one's own
+  Component {
+    id: button
+    Column {
+      id: own
+      readonly property var entry: page.entry || ({})
+      property string kind: entry.app ? "app" : entry.run ? "run" : "act"
+      property bool choosing: false
+      Setting {
+        title: page.strings.t("own.does")
+        Choice { options: [["act", page.strings.t("own.act")], ["app", page.strings.t("own.app")], ["run", page.strings.t("own.run")]]; value: own.kind; onChosen: function(value) { own.kind = value; page.set({ app: "", run: "", act: "" }) } }
+      }
+      Chips { visible: own.kind === "act"; width: parent.width; bottomPadding: Style.space(8); options: Model.ACTS.filter(function(act) { return act !== "nothing" }).map(function(act) { return [act, page.strings.t("act." + act)] }); value: own.entry.act || ""; onChosen: function(value) { page.set({ act: value, app: "", run: "" }) } }
+      AppPicker { visible: own.kind === "app"; width: parent.width; bottomPadding: Style.space(8); strings: page.strings; value: own.entry.app || ""; onChosen: function(id) { page.set({ app: id, act: "", run: "" }) } }
+      Field { visible: own.kind === "run"; width: parent.width; maximumLength: 500; hint: page.strings.t("own.run.hint"); Component.onCompleted: text = own.entry.run || ""; onTextChanged: if (typing) page.set({ run: text.trim(), act: "", app: "" }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
+      Setting {
+        title: page.strings.t("own.words")
+        Field { width: Style.space(220); implicitHeight: Style.space(34); hint: page.strings.t("own.words.none"); Component.onCompleted: text = own.entry.text || ""; onTextChanged: if (typing) page.set({ text: text }); onAccepted: Meridian.rest(); onDone: Meridian.rest(); onEscaped: Meridian.rest() }
+      }
+      Setting {
+        visible: own.kind !== "app"
+        title: page.strings.t("own.sign")
+        Row {
+          spacing: Style.space(8)
+          Round { size: Style.space(34); iconSize: Style.space(17); icon: own.entry.sign || Icons.star; on: own.choosing; onPressed: own.choosing = !own.choosing }
+          Button_ { visible: !!own.entry.sign; text: page.strings.t("own.sign.none"); onPressed: page.set({ sign: "" }) }
+        }
+      }
+      SignPicker { visible: own.choosing && own.kind !== "app"; width: parent.width; bottomPadding: Style.space(8); strings: page.strings; value: own.entry.sign || ""; onChosen: function(sign) { page.set({ sign: sign }) } }
+    }
+  }
+}

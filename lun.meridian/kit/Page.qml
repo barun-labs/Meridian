@@ -31,6 +31,7 @@ Ui.PanelKeyCatcher {
   }
   reorderableSideways: true
   onReorderSidewaysRequested: function(dx) { if (Meridian.cursor && typeof Meridian.cursor.carry === "function") Meridian.cursor.carry(dx) }
+  onDeleteRequested: if (Meridian.cursor && typeof Meridian.cursor.away === "function") Meridian.cursor.away()
   onCloseRequested: root.leave()
   onMoveRequested: function(dx, dy) { go(dx, dy) }
   onActivateRequested: Meridian.cursor ? Meridian.cursor.press() : root.bare()

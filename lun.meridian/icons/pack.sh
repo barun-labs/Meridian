@@ -2,6 +2,7 @@
 # The icon packs on this machine.
 #   pack.sh list                  every pack:  id <tab> name <tab> pictures of a few common apps
 #   pack.sh index <id> <file>     writes which pictures one has, unless <file> is up to date; says "new" if it did
+#   pack.sh find <folder> <words> pictures of that name in all of them, by the indexes kept in <folder>
 set -u
 shopt -s nullglob
 places=("$HOME/.local/share/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons /var/lib/flatpak/exports/share/icons)
@@ -35,13 +36,15 @@ list() {
 # One line for each folder, "@number <tab> folder", then "name <tab> number <tab> svg or png" for the best picture of
 # each name: near 64 pixels, its own before one of a pack it builds on.
 index() {
-  local id=$1 out=$2 chain=() queue=("$1") base
+  local id=$1 out=$2 chain=() queue=("$1") base more
   while ((${#queue[@]} && ${#chain[@]} < 8)); do
     id=${queue[0]}; queue=("${queue[@]:1}")
     [[ $id == hicolor && $1 != hicolor ]] && continue
     base=$(where "$id") || continue
     [[ " ${chain[*]} " == *" $base "* ]] && continue
     chain+=("$base")
+    # Apps put their own pictures there, in more than one place.
+    [[ $id == hicolor ]] && for more in "${places[@]}"; do [[ -d $more/hicolor && $more/hicolor != "$base" ]] && chain+=("$more/hicolor"); done
     IFS=, read -ra more < <(grep -m1 '^Inherits=' "$base/index.theme" | cut -d= -f2-)
     queue+=("${more[@]}")
   done
@@ -74,8 +77,22 @@ index() {
     }' >"$out.part.$$" && mv "$out.part.$$" "$out" && echo new
 }
 
+# The path of every picture whose name has all the words in it, the shortest names first and one pack after another.
+find_() {
+  local folder=$1 id files=(); shift
+  while IFS=$'\t' read -r id _; do index "$id" "$folder/$id.txt" >/dev/null; [[ -s $folder/$id.txt ]] && files+=("$folder/$id.txt"); done < <(printf 'hicolor\n'; list)
+  ((${#files[@]})) && awk -F'\t' -v words="${*,,}" '
+    BEGIN { many = split(words, word, " ") }
+    FNR == 1 { delete place }
+    /^@/ { place[substr($1, 2)] = $2; next }
+    { name = tolower($1); for (i = 1; i <= many; i++) if (!index(name, word[i])) next
+      path = place[$2] $1 "." $3
+      if (!seen[path]++) printf "%03d\t%s\n", length(name) + (index(name, word[1]) == 1 ? 0 : 20), path }' "${files[@]}" | sort -s -k1,1 | cut -f2 | head -120
+}
+
 case ${1:-} in
+  find) shift; find_ "$@" ;;
   list) list ;;
   index) index "$2" "$3" ;;
-  *) echo "usage: pack.sh list | index <id> <file>" >&2; exit 2 ;;
+  *) echo "usage: pack.sh list | index <id> <file> | find <folder> <words>" >&2; exit 2 ;;
 esac
