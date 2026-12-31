@@ -45,10 +45,10 @@ Lifted {
   property bool settled: false
   onPartChanged: settled = false
   Timer { interval: 200; running: stage.open && !stage.settled; onTriggered: stage.settled = true }
-  // Once the shell has settled the parts are built one after another, and kept; the
-  // settings, which are seldom opened, only when they are. Each is drawn once, all but transparent and under everything, so what it needs from the
+  // Once the shell has settled the parts are built one after another, and kept. Each is
+  // drawn once, all but transparent and under everything, so what it needs from the
   // graphics card is there when it is opened for the first time.
-  readonly property var order: ["clock", "mark", "status", "pulse"]
+  readonly property var order: ["clock", "mark", "status", "pulse", "settings"]
   property int built: 0
   readonly property bool warming: built <= order.length
   Timer {
@@ -105,28 +105,43 @@ Lifted {
     onCleared: if (stage.place) stage.place.close()
   }
 
-  Item {
-    id: scene
-    width: card.width; height: card.height
-    x: stage.shade
-    y: stage.shade + (Prefs.arrival === "slide" ? (1 - shown) * (stage.edge === "bottom" ? Style.space(8) : -Style.space(8)) : 0)
-    scale: Prefs.arrival === "grow" ? 0.965 + 0.035 * shown : 1
-    transformOrigin: stage.edge === "bottom" ? Item.Bottom : stage.edge === "left" ? Item.Left : stage.edge === "right" ? Item.Right : Item.Top
-    // Seen from the first frame, coming and going: a fade from nothing wastes one.
-    opacity: stage.open ? Math.min(1, 0.4 + shown * 2) : stage.warming ? 0.004 : shown * 0.9
-
+  // It comes and goes as one picture. What is in the panels is drawn once for it and stays where
+  // it is: moving all that would be asked of every item in it, for every step.
+  ShaderEffectSource {
+    id: picture
+    readonly property int by: stage.shade
     property real shown: stage.open ? 1 : 0
     Behavior on shown {
       NumberAnimation {
+        id: arriving
         duration: Look.time(stage.open ? 100 : 60)
         easing.type: Easing.OutCubic
         onRunningChanged: if (!running && !stage.open) stage.lit = false
       }
     }
+    z: 1
+    visible: arriving.running
+    sourceItem: scene
+    hideSource: visible
+    width: scene.width; height: scene.height
+    y: Prefs.arrival === "slide" ? (1 - shown) * (stage.edge === "bottom" ? Style.space(8) : -Style.space(8)) : 0
+    transform: Scale {
+      readonly property real size: Prefs.arrival === "grow" ? 0.965 + 0.035 * picture.shown : 1
+      xScale: size; yScale: size
+      origin { x: stage.edge === "left" ? picture.by : stage.edge === "right" ? picture.width - picture.by : picture.width / 2; y: stage.edge === "bottom" ? picture.height - picture.by : stage.upright ? picture.height / 2 : picture.by }
+    }
+    // Seen from the first frame, coming and going: a fade from nothing wastes one.
+    opacity: stage.open ? Math.min(1, 0.4 + shown * 2) : shown * 0.9
+  }
+  Item {
+    id: scene
+    width: card.width + stage.shade * 2; height: card.height + stage.shade * 2
+    opacity: stage.open || arriving.running ? 1 : stage.warming ? 0.004 : 0
 
     RectangularShadow { visible: Look.dusk > 0; anchors.fill: card; radius: card.radius; blur: Style.space(34); offset.y: Style.space(8); color: Qt.rgba(0, 0, 0, Math.min(0.9, (Meridian.light ? 0.20 : 0.42) * Look.dusk)) }
     Rectangle {
       id: card
+      x: stage.shade; y: stage.shade
       width: stage.cardWidth
       height: stage.cardHeight
       clip: true

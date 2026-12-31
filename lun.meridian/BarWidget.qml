@@ -37,6 +37,28 @@ Ui.Panel {
   Component { id: own; Own { host: root } }
   Component { id: divider; Divider { host: root } }
 
+  // The mark under a widget whose panel is open. The bar has one that fades in and out, for
+  // which the whole bar is drawn anew a dozen times, so it is told of a stand-in, which has no
+  // place in the bar, and the mark is there at once. The tray's drawer stays open for the real one.
+  readonly property bool tucked: !!bar && !!bar.layoutConfig && (bar.layoutConfig.tray || []).some(function(entry) { return entry && entry.id === root.moduleName && entry.part === root.part })
+  readonly property QtObject owner: tucked ? root : standIn
+  QtObject {
+    id: standIn
+    readonly property bool opened: root.opened
+    function close() { root.close() }
+  }
+  Rectangle {
+    visible: root.opened && !root.tucked
+    readonly property string edge: root.bar ? root.bar.position : "top"
+    readonly property int inset: Style.space(2)
+    readonly property int reach: Math.max(Style.space(10), Math.round((root.vertical ? root.height : root.width) * 0.55))
+    width: root.vertical ? Style.space(2) : reach; height: root.vertical ? reach : Style.space(2); radius: Style.space(1)
+    x: root.vertical ? edge === "left" ? root.width - width - inset : inset : Math.floor((root.width - width) / 2)
+    y: root.vertical ? Math.floor((root.height - height) / 2) : edge === "top" ? root.height - height - inset : inset
+    color: Meridian.accent
+    opacity: 0.9
+  }
+
   // The parts that open something: the launcher, the day, the load, the controls.
   readonly property bool opens: ["mark", "clock", "pulse", "status"].indexOf(part) >= 0
   readonly property bool centered: part === "mark" && Prefs.launcherPlace !== "logo"

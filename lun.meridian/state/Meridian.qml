@@ -108,11 +108,11 @@ Singleton {
     pointer = null
     arrival.restart()
     if (last && last !== place) last.close()
-    if (place.bar) place.bar.requestPopout(place)
+    if (place.bar) place.bar.requestPopout(place.owner)
   }
   function closed(place) {
     if (current === place) current = null
-    if (place.bar) place.bar.releasePopout(place)
+    if (place.bar) place.bar.releasePopout(place.owner)
   }
 
   // A key opens the one on the monitor in use, or the spare one without a widget.
