@@ -16,8 +16,10 @@ Singleton {
   property var palette: Sky.palette("")
   readonly property var sky: Sky.sky(palette)
   readonly property bool light: palette.light
-  readonly property color accent: palette.accent
-  readonly property color accentInk: Sky.readable(palette, palette.accent)
+  readonly property color accent: colour(Prefs.accent, palette.accent)
+  readonly property color accentInk: Sky.readable(palette, String(accent))
+  // A colour chosen in the settings: one of the theme's by its name, or one of its own.
+  function colour(chosen, otherwise) { return chosen === "theme" ? otherwise : chosen.charAt(0) === "#" ? chosen : palette[chosen] || otherwise }
   // How strongly a second line of text is drawn, and a hint: as much as this theme needs.
   readonly property real soft: Sky.strength(palette, 5.2, 0.6)
   readonly property real faint: Sky.strength(palette, 3.4, 0.45)
@@ -42,7 +44,7 @@ Singleton {
   }
 
   // The corner of every panel, wider than a window's.
-  readonly property int radius: Style.space(18)
+  readonly property int radius: Style.space(Prefs.corners)
 
   // ---- the time, here and in the cities chosen in the settings
   readonly property date now: clock.date
@@ -148,6 +150,40 @@ Singleton {
 
   property var library: null
   property bool samples: false   // the settings were opened, which show every typeface in itself
+
+  // What a click can be set to do (ACTS in model/Settings.js).
+  readonly property var doors: ({ launcher: "mark", day: "clock", load: "pulse", controls: "status", settings: "settings" })
+  function act(name, host) {
+    var part = doors[name]
+    if (part) host && host.part === part ? host.toggle() : toggle(part)
+    else if (name === "menu") menu("root")
+    else if (name === "power") menu("system")
+    else if (name === "theme") pick("themes")
+    else if (name === "background") pick("backgrounds")
+    else if (name === "lock") Quickshell.execDetached(["omarchy-system-lock"])
+  }
+  // Omarchy's own pickers for the rest of the look.
+  function pick(source) { var what = JSON.stringify({ source: source }); ask("shell", "summon", ["omarchy.image-picker", what], ["omarchy-shell", "shell", "summon", "omarchy.image-picker", what]) }
+
+  // The sections of each screen's bar, as Omarchy laid them out: { left, centerBegin,
+  // center, centerEnd, right }. SkyLine draws the ground of a bar in islands by them.
+  property var sections: ({})
+  function survey(place) {
+    var window = place && place.QsWindow ? place.QsWindow.window : null
+    if (!window || !window.contentItem) return
+    var found = {}
+    function look(item, depth) {
+      for (var i = 0; i < item.children.length; i++) {
+        var child = item.children[i]
+        if (typeof child.region === "string" && child.rowMemo !== undefined) { if (!found[child.region] || child.visible) found[child.region] = child }
+        else if (depth < 6) look(child, depth + 1)
+      }
+    }
+    look(window.contentItem, 0)
+    var next = Object.assign({}, sections)
+    next[place.screenName] = found
+    sections = next
+  }
 
   // How wide the parts of each bar are that another has to make room for.
   property var spans: ({})

@@ -1,5 +1,7 @@
 singleton Meridian 2.0 Meridian.qml
 singleton Prefs 2.0 Prefs.qml
+singleton Look 2.0 Look.qml
+singleton Packs 2.0 Packs.qml
 singleton Apps 2.0 Apps.qml
 singleton Controls 2.0 Controls.qml
 singleton Load 2.0 Load.qml
