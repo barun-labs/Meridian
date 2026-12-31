@@ -70,7 +70,11 @@ Singleton {
   // The window in use. On an empty workspace there is none, where Quickshell goes on
   // naming the last one.
   property bool none: false
-  readonly property var active: none ? null : Hyprland.activeToplevel
+  readonly property var active: none ? null : Hyprland.activeToplevel || first
+  // Until the focus moves for the first time Quickshell knows of none: then the one Hyprland
+  // had last, if that is on screen.
+  property var first: null
+  function start() { first = Hyprland.activeToplevel ? null : Hyprland.toplevels.values.find(function(window) { return !!window && (window.lastIpcObject || {}).focusHistoryID === 0 && !!window.workspace && window.workspace === Hyprland.focusedWorkspace }) || null }
   readonly property var places: { var found = {}; Hyprland.toplevels.values.forEach(function(window) { if (window) found[window.address] = window }); return found }
   function windowAt(address) { return address ? places[address] || null : null }
 
@@ -103,6 +107,7 @@ Singleton {
   property int asked: 0
   function survey() {
     var next = {}, blind = false, count = {}
+    if (first || !Hyprland.activeToplevel) start()
     var terminals = Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland && kind(window.wayland.appId).terminal })
     function pid(window) { return (window.lastIpcObject || {}).pid || 0 }
     terminals.forEach(function(window) { count[pid(window)] = (count[pid(window)] || 0) + 1 })
