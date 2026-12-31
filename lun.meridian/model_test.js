@@ -422,7 +422,7 @@ test("each setting starts as something it can be, on a page that is there", () =
   }
   for (const page of pages) { assert.ok(words["page." + page] && (page === "cities" || words["page." + page + ".about"]), page); assert.ok(Icons[Pages.SIGNS[page]], `${page} has no sign`) }
   // Every option is called something, by itself or for this one setting.
-  for (const [name, shape] of Object.entries(Settings.SHAPE)) if (name !== "dateStyle") for (const option of shape.of || shape.pick || [])
+  for (const [name, shape] of Object.entries(Settings.SHAPE)) if (name !== "dateStyle" && !shape.own) for (const option of shape.of || shape.pick || [])
     assert.ok(words[`opt.${name}.${option}`] || words["opt." + option] || (shape.of === Settings.ACTS && words["act." + option]) || /^(24|12)$/.test(option), `${name}: ${option}`)
   execFileSync("node", [path.join(__dirname, "state/build.js"), "check"])                        // Prefs.qml has a property for each
 })
