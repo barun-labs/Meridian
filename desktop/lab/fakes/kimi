@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""A stand-in for a coding agent: `claude <still|busy> <title>` sets the title the way it does."""
+import sys, time
+mode, title = sys.argv[1], sys.argv[2]
+marks, n = "⠂⠐", 0
+while True:
+    mark = marks[n % 2] if mode == "busy" else "✳"
+    sys.stdout.write(f"\033]0;{mark} {title}\007"); sys.stdout.flush()
+    n += 1; time.sleep(0.96 if mode == "busy" else 60)

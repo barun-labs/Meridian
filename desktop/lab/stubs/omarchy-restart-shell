@@ -1,0 +1,4 @@
+#!/bin/bash
+# The lab's own restart, with whatever shell.json is there now. The real one goes through systemd.
+echo "omarchy-restart-shell" >>"$RUN/calls.log"
+KEEP_CONFIG=1 bash "$LAB/shell.sh"

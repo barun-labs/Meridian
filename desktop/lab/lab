@@ -1,0 +1,85 @@
+#!/bin/bash
+# A private copy of the desktop to build and measure Meridian in. It has a throwaway
+# overlay of the config, state and cache in $HOME (the rest is read-only), processes,
+# session bus, audio and runtime dir of its own, and a read-only view of the system
+# bus. A headless sway holds a nested Hyprland, which runs the real Omarchy shell.
+# Nothing in it reaches the desktop outside.
+#
+#   lab up [plugin-dir] [shell.json] [WxH]   lab down
+#   lab sh '<commands>'                      lab ipc <target> <method> [args]
+#   lab hand 'key logo+d' 'move 10 10 200' click ...   (see hand/hand.c)
+#   lab shot <file.png> [geometry]           lab restart [shell.json]
+#   lab check <file.qml>...                  lab log [lines]
+#
+# LAB_ALONE=1 at `up` leaves out the network.  qml.sh + qml.py: which bindings and functions run, by Qt's profiler.
+# LAB_ID=<name> names a lab, so several can run at once (default main). Without a
+# plugin-dir it runs the installed Meridian. Try a change in a copy of that folder:
+#   cp -r ~/.config/omarchy/plugins/lun.meridian /tmp/new; lab up /tmp/new
+# The scripts beside this one are checks; the first lines of each say what it does.
+# bar side settings load links buttons: every control by mouse and keys, in a lab of its
+# own each. typing: the launcher's first letters. reliable resting moving closing glass:
+# one lab. monitors alone: screens unplugged. edges hours themes newer walls: photos, in
+# shots/. switching: desktop-shell itself, from a copy of the real config. bench.py
+# threads.sh leaving.py: what it costs. prof.c: where the shell's time goes.
+# apps.js: what Meridian calls the windows open on the real desktop; it only reads.
+# Labs share one graphics chip. More than two at once stall and lose keys and clicks,
+# which looks like a fault in Meridian; and measure one alone.
+set -euo pipefail
+LAB=$(dirname "$(readlink -f "$0")"); RUN=$LAB/run/${LAB_ID:-main}; mkdir -p "$RUN" "$LAB/shots"
+say() { echo "lab: $*" >&2; }
+
+case ${1:-} in
+up)
+  plugin=$(readlink -f "${2:-$HOME/.config/omarchy/plugins/lun.meridian}") config=$(readlink -f "${3:-$LAB/configs/meridian.json}") size=${4:-1920x1080}
+  "$0" down 2>/dev/null || true
+  mkdir -p "$RUN"
+  cp "$config" "$RUN/shell.json"; echo "$size" >"$RUN/size"
+  read_only=()
+  for name in org.freedesktop.NetworkManager org.freedesktop.UPower org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles org.bluez org.freedesktop.login1; do
+    read_only+=("--see=$name" "--broadcast=$name=*@/*")
+    for call in org.freedesktop.DBus.Properties.Get org.freedesktop.DBus.Properties.GetAll org.freedesktop.DBus.ObjectManager.GetManagedObjects \
+      'org.freedesktop.DBus.Introspectable.*' org.freedesktop.NetworkManager.GetDevices org.freedesktop.NetworkManager.GetAllDevices \
+      org.freedesktop.NetworkManager.Device.Wireless.GetAllAccessPoints org.freedesktop.NetworkManager.Device.Wireless.GetAccessPoints \
+      org.freedesktop.NetworkManager.Settings.ListConnections org.freedesktop.NetworkManager.Settings.Connection.GetSettings \
+      org.freedesktop.UPower.EnumerateDevices org.freedesktop.UPower.GetDisplayDevice; do
+      read_only+=("--call=$name=$call@/*")
+    done
+  done
+  setsid xdg-dbus-proxy unix:path=/run/dbus/system_bus_socket "$RUN/sysbus" --filter --log "${read_only[@]}" >"$RUN/proxy.log" 2>&1 </dev/null &
+  echo $! >"$RUN/proxy.pid"
+  for _ in {1..50}; do [[ -S $RUN/sysbus ]] && break; sleep 0.05; done
+  mounts=()
+  for extra in "$plugin".* ; do [[ -f $extra/manifest.json ]] && mounts+=(--bind "$extra" "$HOME/.config/omarchy/plugins/$(jq -r .id "$extra/manifest.json")"); done
+  # the monitor's brightness line and the radio switches are real hardware
+  for node in /dev/rfkill /dev/i2c-*; do [[ -e $node ]] && mounts+=(--bind /dev/null "$node"); done
+  setsid bwrap --dev-bind / / --ro-bind "$HOME" "$HOME" \
+    --overlay-src "$HOME/.config" --tmp-overlay "$HOME/.config" \
+    --overlay-src "$HOME/.local" --tmp-overlay "$HOME/.local" \
+    --overlay-src "$HOME/.cache" --tmp-overlay "$HOME/.cache" \
+    --perms 0700 --tmpfs "/run/user/$UID" --tmpfs /run/dbus --tmpfs /dev/snd --tmpfs /dev/input \
+    --unshare-pid ${LAB_ALONE:+--unshare-net} --proc /proc \
+    --ro-bind "$plugin" "$HOME/.config/omarchy/plugins/lun.meridian" --bind "$LAB/run" "$LAB/run" --bind "$LAB/shots" "$LAB/shots" "${mounts[@]}" \
+    --setenv RUN "$RUN" --setenv PLUGIN "$plugin" --setenv LAB_ENV "${LAB_ENV:-}" bash "$LAB/inside.sh" >"$RUN/inside.log" 2>&1 </dev/null &
+  echo $! >"$RUN/lab.pid"
+  for _ in {1..300}; do [[ -f $RUN/ready ]] && { say "up"; exit 0; }; [[ -d /proc/$(<"$RUN/lab.pid") ]] || break; sleep 0.1; done
+  say "did not come up"; tail -20 "$RUN/inside.log" >&2; exit 1 ;;
+down)
+  for file in lab.pid proxy.pid; do
+    [[ -f $RUN/$file ]] || continue
+    pid=$(<"$RUN/$file")
+    # everything in the sandbox dies with its first process, bwrap's child
+    if [[ $file == lab.pid ]]; then kill -KILL $(pgrep -P "$pid") 2>/dev/null || true; else kill -TERM "$pid" 2>/dev/null || true; fi
+    for _ in {1..60}; do [[ -d /proc/$pid ]] || break; sleep 0.05; done
+    [[ -d /proc/$pid ]] && kill -KILL "$pid" 2>/dev/null
+    rm -f "$RUN/$file"
+  done
+  find "$RUN" -mindepth 1 -delete; rmdir "$RUN" ;;
+sh) shift; printf '%s\n' "$*" | python3 "$LAB/ctl.py" call "$RUN/ctl.sock" ;;
+hand) shift; printf '%s\n' "$@" | socat -t 600 - "UNIX-CONNECT:$RUN/hand.sock" ;;
+ipc) shift; "$0" sh "omarchy-shell $(printf '%q ' "$@")" ;;
+shot) mkdir -p "$(dirname "$2")"; "$0" sh "grim ${3:+-g '$3'} '$(readlink -f "$(dirname "$2")")/$(basename "$2")'" ;;
+check) shift; for f in "$@"; do /usr/lib/qt6/bin/qmllint --import disable --unresolved-type disable --unqualified disable --missing-property disable --unused-imports disable --signal-handler-parameters disable --alias-cycle disable --uncreatable-type disable "$f" 2>&1 | grep -E 'Error|error' -A3 | head -12 || true; done ;;
+log) grep -vE 'QLocalSocket|qmlscanner|portal|polkit|qt.scenegraph| INFO|DEBUG' "$RUN/shell.log" | sed 's|qs:///home/lun/.config/omarchy/plugins/||g; s|qs:///usr/share/omarchy/shell/|stock:|g' | sort | uniq -c | sort -rn | cut -c1-260 | head -${2:-20} || true ;;
+restart) [[ -n ${2:-} ]] && cp "$2" "$RUN/shell.json"; "$0" sh "RUN=$RUN LAB_ENV='${LAB_ENV:-}' LAB_ARGS='${LAB_ARGS:-}' bash $LAB/shell.sh" ;;
+*) sed -n '2,20p;20q' "$0" ;;
+esac

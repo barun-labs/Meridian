@@ -1,0 +1,4 @@
+# what the lab writes while it runs
+/desktop/lab/run/
+/desktop/lab/shots/
+__pycache__/

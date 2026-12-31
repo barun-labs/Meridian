@@ -1,0 +1,18 @@
+#!/bin/bash
+# Stands in for a command that would change the real machine. It writes the call
+# down in calls.log and answers reads from a file, so a test can see both.
+name=${0##*/}
+{ printf '%s' "$name"; (($#)) && printf ' %q' "$@"; echo; } >>"$RUN/calls.log"
+keep() { [[ -f $RUN/$1 ]] || echo "$2" >"$RUN/$1"; }
+case $name in
+omarchy-brightness-display)
+  keep brightness 60; now=$(<"$RUN/brightness") step=
+  while (($#)); do case $1 in --no-osd) shift ;; --monitor) shift 2 ;; *) step=$1; shift ;; esac; done
+  sleep 0.15   # a monitor takes about this long to answer over its cable
+  case $step in "") echo "$now"; exit ;; +*%) now=$((now + ${step//[+%]/})) ;; *%-) now=$((now - ${step%\%-})) ;; *%) now=${step%\%} ;; *) exit ;; esac
+  echo $((now > 100 ? 100 : now < 1 ? 1 : now)) >"$RUN/brightness" ;;
+omarchy-toggle-nightlight)
+  keep nightlight false
+  [[ ${1:-} == --status ]] && { echo "{\"enabled\":$(<"$RUN/nightlight"),\"temperature\":6500}"; exit; }
+  [[ $(<"$RUN/nightlight") == true ]] && echo false >"$RUN/nightlight" || echo true >"$RUN/nightlight" ;;
+esac

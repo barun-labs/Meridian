@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "idle": {
+    "screensaver": 86400,
+    "lock": 86400,
+    "screenOff": 86400
+  },
+  "bar": {
+    "position": "top",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "lun.meridian",
+          "part": "mark"
+        },
+        {
+          "id": "lun.meridian",
+          "part": "spaces"
+        },
+        {
+          "id": "lun.meridian",
+          "part": "title"
+        }
+      ],
+      "centerBegin": [
+        {
+          "id": "omarchy.indicators"
+        }
+      ],
+      "center": [
+        {
+          "id": "lun.meridian",
+          "part": "clock",
+          "cities": [
+            {
+              "name": "Kuala Lumpur",
+              "zone": "Asia/Kuala_Lumpur",
+              "lat": 3.139,
+              "lon": 101.687
+            },
+            {
+              "name": "Dubai",
+              "zone": "Asia/Dubai",
+              "lat": 25.205,
+              "lon": 55.271
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London",
+              "lat": 51.507,
+              "lon": -0.128
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York",
+              "lat": 40.713,
+              "lon": -74.006
+            },
+            {
+              "name": "Los Angeles",
+              "zone": "America/Los_Angeles",
+              "lat": 34.052,
+              "lon": -118.244
+            }
+          ]
+        }
+      ],
+      "centerEnd": [
+        {
+          "id": "omarchy.weather"
+        },
+        {
+          "id": "omarchy.system-update"
+        }
+      ],
+      "right": [
+        {
+          "id": "lun.meridian",
+          "part": "pulse"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.mv7plus"
+        },
+        {
+          "id": "lun.meridian",
+          "part": "status"
+        }
+      ],
+      "tray": [
+        {
+          "id": "omarchy.menu"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.monitor"
+        },
+        {
+          "id": "omarchy.power"
+        }
+      ]
+    }
+  },
+  "dock": {
+    "position": "bottom",
+    "background": "auto",
+    "pinned": [
+      "folio",
+      "omarchy-browser",
+      "omarchy-terminal",
+      "omarchy-agent",
+      "omacalc",
+      "omawrite",
+      "cliamp",
+      "Game Vibes"
+    ],
+    "visibility": "off"
+  },
+  "plugins": [],
+  "desktopShell": "meridian",
+  "disabledPlugins": [
+    "omarchy.osd"
+  ]
+}

@@ -1,0 +1,4 @@
+#!/bin/bash
+# The lab has no file window: answers with the path in $RUN/pick, or as if closed.
+echo "omarchy-file-select $*" >>"$RUN/calls.log"; sleep 0.3
+[[ -s $RUN/pick ]] && cat "$RUN/pick" || exit 1

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Stands in for the session's app daemon, which a lab does not have: it writes the call
+# down and starts the program itself.
+{ printf 'uwsm-app'; printf ' %q' "$@"; echo; } >>"$RUN/calls.log"
+while (($#)); do case $1 in --) shift; break ;; -T) shift ;; -*) shift 2 ;; *) break ;; esac; done
+setsid "$@" >/dev/null 2>&1 </dev/null &

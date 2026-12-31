@@ -1,0 +1,582 @@
+#!/usr/bin/python3 -I
+"""desktop-shell: switch between whole desktops that run on the Omarchy shell.
+
+  desktop-shell omarchy    Omarchy's own desktop, with the edits you made to it
+  desktop-shell omacale    Omacale, exactly as you left it
+  desktop-shell meridian   Meridian: Omarchy's bar with a day line and its own widgets
+  desktop-shell status     which one is active
+  desktop-shell check      is it healthy, and would switching to the others work
+
+  --fresh                  (omarchy, meridian) drop your edits, use the shipped config
+
+Only ~/.config/omarchy/shell.json is swapped. ~/.config/hypr/shell_mode.lua reads
+the active shell from it, which turns each shell's keybinds and window look on.
+
+~/.local/state/desktop-shell/ holds what makes switching safe:
+  active            the shell this script last switched to. shell.json disagreeing
+                    means something else changed the bar, so that half-and-half
+                    config is never saved over a good one.
+  <shell>.json      each shell's config, saved as you leave it
+  <shell>.base.json the shipped config it was last built from. Omarchy's update
+                    migrations only edit the live shell.json, so a saved copy
+                    misses them; going back merges your edits onto the new one.
+  history/          the last ten configs of each shell
+
+A switch that doesn't come up is undone. The post-update hook runs
+`check --after-update`. Tests: ~/.local/share/desktop-shell/test_desktop_shell.py
+"""
+import argparse
+import contextlib
+import copy
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class SwitchError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Shell:
+    title: str
+    plugin: str | None  # the plugin that draws it
+    layer: str | None   # a Hyprland layer only this shell puts on screen
+
+
+SHELLS = {
+    "omarchy": Shell("Omarchy", None, None),
+    "omacale": Shell("Omacale", "omacale.bar", "omacale"),
+    "meridian": Shell("Meridian", "lun.meridian", "meridian-day"),
+}
+
+
+def identify(config):
+    if (config.get("bar") or {}).get("id") == "omacale.bar":
+        return "omacale"
+    if config.get("desktopShell") == "meridian":
+        return "meridian"
+    return "omarchy"
+
+
+# ------------------------------------------------------------ merging configs
+
+MISSING = object()
+
+
+def entry_key(entry):
+    """What makes a bar widget or plugin entry the same one in two configs."""
+    if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+        return entry["id"], entry.get("part")
+    return (entry, None) if isinstance(entry, str) else None
+
+
+def keyed(entries):
+    """The list as {key: entry}, or None when its entries can't be told apart."""
+    if entries is MISSING:
+        return {}
+    if not isinstance(entries, list):
+        return None
+    out = {entry_key(entry): entry for entry in entries}
+    return None if None in out or len(out) != len(entries) else out
+
+
+def merge(base, mine, theirs):
+    """Three-way merge: their new version, with what I changed since base."""
+    if mine == base:
+        return theirs
+    if theirs == base or mine == theirs:
+        return mine
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        old = base if isinstance(base, dict) else {}
+        merged = {key: merge(old.get(key, MISSING), mine.get(key, MISSING), theirs.get(key, MISSING))
+                  for key in [*theirs, *(key for key in mine if key not in theirs)]}
+        return {key: value for key, value in merged.items() if value is not MISSING}
+    lists = keyed(base), keyed(mine), keyed(theirs)
+    if isinstance(mine, list) and isinstance(theirs, list) and None not in lists:
+        return merge_entries(*lists)
+    return mine
+
+
+def merge_entries(base, mine, theirs):
+    merged = {key: merge(base.get(key, MISSING), mine.get(key, MISSING), theirs.get(key, MISSING))
+              for key in [*theirs, *(key for key in mine if key not in theirs)]}
+    merged = {key: value for key, value in merged.items() if value is not MISSING}
+    # Whoever reordered the list decides the order; the other side's additions
+    # go in after the entry they followed.
+    reordered = [key for key in mine if key in base] != [key for key in base if key in mine]
+    lead, other = (mine, theirs) if reordered else (theirs, mine)
+    order = [key for key in lead if key in merged]
+    before = None
+    for key in other:
+        if key not in merged:
+            continue
+        if key not in order:
+            order.insert(order.index(before) + 1 if before in order else 0, key)
+        before = key
+    return [merged[key] for key in order]
+
+
+def merge_config(base, mine, theirs):
+    merged = copy.deepcopy(merge(base, mine, theirs))
+    # A widget both sides moved, to different sections, stays where I put it.
+    layout = (merged.get("bar") or {}).get("layout") or {}
+    my_layout = (mine.get("bar") or {}).get("layout") or {}
+    places = {}
+    for section, entries in layout.items():
+        for entry in entries:
+            places.setdefault(entry_key(entry), []).append(section)
+    for key, sections in places.items():
+        chosen = [s for s in sections if key in map(entry_key, my_layout.get(s, []))]
+        if len(sections) > 1 and len(chosen) == 1:
+            for section in sections:
+                if section != chosen[0]:
+                    layout[section] = [e for e in layout[section] if entry_key(e) != key]
+    return merged
+
+
+def leaves(value, path=""):
+    if isinstance(value, dict):
+        return {k: v for key, item in value.items() for k, v in leaves(item, f"{path}.{key}" if path else key).items()}
+    entries = keyed(value) if isinstance(value, list) else None
+    if entries:
+        return {f"{path} › {key[0]}" + (f" ({key[1]})" if key[1] else ""): item for key, item in entries.items()}
+    return {path: value}
+
+
+def changes(old, new):
+    """The difference between two configs, in words."""
+    before, after = leaves(old), leaves(new)
+    return ([f"+ {path}" for path in after if path not in before]
+            + [f"- {path}" for path in before if path not in after]
+            + [f"~ {path}" for path in after if path in before and before[path] != after[path]])
+
+
+def build(stock, recipe):
+    """A shell described as a recipe on top of Omarchy's shipped config, so what
+    Omarchy adds to its own bar reaches it too. "@right" in a section stands for
+    Omarchy's own right section, less the ids in "omit"; a recipe can still name
+    one of those itself, to put it somewhere else."""
+    def overlay(under, over):
+        return {**under, **{key: overlay(under[key], value) if isinstance(value, dict) and isinstance(under.get(key), dict)
+                            else value for key, value in over.items()}}
+
+    recipe = copy.deepcopy(recipe)
+    omit = recipe.pop("omit", [])
+    sections = recipe["bar"].pop("layout")
+    out = overlay(copy.deepcopy(stock), recipe)
+    theirs = stock["bar"]["layout"]
+    out["bar"]["layout"] = {**theirs, **{
+        section: [entry for item in items for entry in (
+            [entry for entry in theirs.get(item[1:], []) if entry_key(entry)[0] not in omit]
+            if isinstance(item, str) and item.startswith("@") else [item])]
+        for section, items in sections.items()}}
+    return out
+
+
+# ------------------------------------------------------------ files
+
+def dump(config):
+    return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode()
+
+
+def parse(raw):
+    try:
+        config = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return config if isinstance(config, dict) else None
+
+
+def read(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def write(path, raw):
+    path = path.resolve()  # a shell.json linked from dotfiles stays a link
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(raw)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+class Store:
+    KEEP = 10
+
+    def __init__(self, config_home, state, omarchy):
+        self.live_path = config_home / "omarchy/shell.json"
+        self.plugins = config_home / "omarchy/plugins"
+        self.hypr = config_home / "hypr"
+        self.stock_path = omarchy / "config/omarchy/shell.json"
+        self.state = state
+
+    def live(self):
+        """(raw bytes, active shell or None, is it a config this script put there)"""
+        raw = read(self.live_path)
+        config = parse(raw)
+        if config is None:
+            return raw, None, False
+        active = identify(config)
+        return raw, active, self.recorded() in (None, active)
+
+    def recorded(self):
+        raw = read(self.state / "active")
+        return raw.decode().strip() if raw else None
+
+    def shipped(self, name):
+        if name == "omacale":
+            return None
+        stock = parse(read(self.stock_path))
+        if stock is None:
+            raise SwitchError(f"Omarchy's own config is missing or broken: {self.stock_path}")
+        if name == "omarchy":
+            return stock
+        recipe = parse(read(self.plugins / SHELLS[name].plugin / "recipe.json"))
+        try:
+            return build(stock, recipe)
+        except (KeyError, TypeError, AttributeError) as error:
+            raise SwitchError(f"{SHELLS[name].title}'s recipe doesn't fit this Omarchy version ({error!r})")
+
+    def saved(self, name):
+        """The newest saved config of a shell that is still usable."""
+        older = sorted((self.state / "history").glob(f"*-{name}.json"), reverse=True)
+        for path in [self.state / f"{name}.json", *older]:
+            raw = read(path)
+            config = parse(raw)
+            if config is not None and identify(config) == name:
+                return raw
+        return None
+
+    def plan(self, name, current, fresh=False):
+        """(the shell.json to switch to, what an update changed in it)"""
+        plugin = SHELLS[name].plugin
+        if plugin and not (self.plugins / plugin / "manifest.json").is_file():
+            raise SwitchError(f"{SHELLS[name].title} isn't installed ({self.plugins / plugin})")
+        shipped = self.shipped(name)
+        saved = None if fresh else self.saved(name)
+        if shipped is None:
+            if saved is None:
+                raise SwitchError("Omacale has no shipped config to start from" if fresh else f"there is no saved Omacale config in {self.state}")
+            return saved, []
+        mine = parse(saved)
+        if mine is None or mine.get("version") != shipped.get("version"):
+            # First visit, or a new config format my edits don't fit.
+            return dump({**shipped, **({"idle": current["idle"]} if "idle" in current else {})}), []
+        base = parse(read(self.state / f"{name}.base.json"))
+        merged = merge_config(base, mine, shipped) if base is not None else mine
+        return (saved, []) if merged == mine else (dump(merged), changes(mine, merged))
+
+    def keep(self, name, raw):
+        write(self.state / f"{name}.json", raw)
+
+    def snapshot(self, name, raw):
+        history = self.state / "history"
+        older = sorted(history.glob(f"*-{name}.json"))
+        if older and read(older[-1]) == raw:
+            return
+        write(history / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.json", raw)
+        for path in older[:max(0, len(older) + 1 - self.KEEP)]:
+            path.unlink()
+
+    def activate(self, name, raw):
+        # In this order, so a crash anywhere in between is put right by the next
+        # run: the saved config never falls behind its base, and `active` only
+        # agrees with shell.json once both are written.
+        self.keep(name, raw)
+        shipped = self.shipped(name)
+        if shipped is not None:
+            write(self.state / f"{name}.base.json", dump(shipped))
+        write(self.live_path, raw)
+        write(self.state / "active", f"{name}\n".encode())
+
+    def undo(self, raw, recorded):
+        write(self.live_path, raw)
+        if recorded:
+            write(self.state / "active", f"{recorded}\n".encode())
+        else:
+            (self.state / "active").unlink(missing_ok=True)
+
+    def ungated(self):
+        """Hyprland files that no longer switch with the shell."""
+        return [name for name in ("bindings.lua", "looknfeel.lua")
+                if b"hypr.shell_mode" not in (read(self.hypr / name) or b"")] + (
+                    [] if (self.hypr / "shell_mode.lua").is_file() else ["shell_mode.lua"])
+
+
+# ------------------------------------------------------------ the running desktop
+
+def run(*command, timeout=20):
+    # Its own session, so Ctrl-C in the terminal can't cut a restart in half.
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, start_new_session=True)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", "timed out")
+
+
+SILENT = "the shell isn't answering"
+
+
+class Desktop:
+    COMMANDS = ("quickshell", "hyprctl", "omarchy-shell", "omarchy-restart-shell", "omarchy-hyprland-session-locked")
+
+    def __init__(self, omarchy, plugins, state_home):
+        self.config = str(omarchy / "shell")
+        self.omacale = plugins / "omacale.bar"
+        self.omacale_state = state_home / "omacale"
+
+    def refuse(self):
+        """Why now is no time to switch."""
+        missing = [command for command in self.COMMANDS if not shutil.which(command)]
+        if missing:
+            return f"Omarchy no longer has {', '.join(missing)}, so desktop-shell needs an update"
+        if run("omarchy-hyprland-session-locked").returncode == 0:
+            return "the session is locked; unlock it first"
+        return ""
+
+    def running(self):
+        listing = run("quickshell", "list", "-a", "-j")
+        try:
+            return [shell["pid"] for shell in json.loads(listing.stdout)
+                    if shell["config_path"] == f"{self.config}/shell.qml"]
+        except ValueError:
+            if listing.stdout.startswith("No running instances"):
+                return []
+            raise SwitchError(f"can't tell whether the shell is running: {(listing.stderr or listing.stdout).strip()[:200]}")
+
+    def stop(self):
+        """The shell reloads shell.json as it changes, and a running Omacale would
+        put its own plugins back into the config that replaces it."""
+        for _ in range(3):
+            if not self.running():
+                return
+            run("quickshell", "kill", "-p", self.config, "--any-display", timeout=30)
+        if self.running():
+            raise SwitchError("the running shell won't stop, so nothing was changed. Try: omarchy restart shell")
+
+    def start(self, name):
+        run("hyprctl", "reload")
+        restarted = run("omarchy-restart-shell", timeout=180)
+        # Up to 20 seconds to answer at all, then 8 to show the right desktop.
+        deadline, answered = time.monotonic() + 20, False
+        while (trouble := self.trouble(name)) and time.monotonic() < deadline:
+            if not answered and trouble != SILENT:
+                deadline, answered = min(deadline, time.monotonic() + 8), True
+            time.sleep(0.25)
+        return trouble and f"{trouble} {restarted.stderr.strip()}".strip()
+
+    def trouble(self, name):
+        """What is wrong with the shell on screen, if it should be this one."""
+        if run("omarchy-shell", "shell", "ping").stdout.strip() != "ok":
+            return SILENT
+        try:
+            monitors = json.loads(run("hyprctl", "layers", "-j").stdout)
+            layers = {layer["namespace"] for monitor in monitors.values()
+                      for level in monitor["levels"].values() for layer in level}
+        except (ValueError, KeyError, AttributeError):
+            return "Hyprland isn't answering"
+        for other, shell in SHELLS.items():
+            if shell.layer and (shell.layer in layers) != (other == name):
+                return f"{shell.title} {'did not appear' if other == name else 'is still on screen'}"
+        return ""
+
+    def leftovers(self, name):
+        """Things that don't stop a switch but do show something of another shell."""
+        found = []
+        try:
+            omacale_keys = any("omacale" in f"{bind.get('description')} {bind.get('arg')}".lower()
+                               for bind in json.loads(run("hyprctl", "binds", "-j").stdout))
+            if omacale_keys != (name == "omacale"):
+                found.append("Omacale's keybinds are " + ("missing" if name == "omacale" else "still on")
+                             + ": ~/.config/hypr/bindings.lua doesn't follow shell_mode.lua")
+        except ValueError:
+            pass
+        errors = run("hyprctl", "configerrors").stdout.strip()
+        return found + ([f"Hyprland config error: {errors.splitlines()[0]}"] if errors else [])
+
+    def leave_omacale(self):
+        """Omacale sets two things outside shell.json, and takes them back only
+        while it runs. It sets them again by itself when it returns."""
+        surfaces = self.omacale / "scripts/shell-toml"
+        if surfaces.is_file():
+            run("python3", "-B", str(surfaces), "remove")
+        kept = self.omacale_state / "cursor-size.orig"
+        size = (read(kept) or b"").decode().strip()
+        if size.isdigit():
+            theme = run("gsettings", "get", "org.gnome.desktop.interface", "cursor-theme").stdout.strip().strip("'")
+            run("gsettings", "set", "org.gnome.desktop.interface", "cursor-size", size)
+            run("hyprctl", "setcursor", theme or "default", size)
+            kept.unlink()
+
+
+# ------------------------------------------------------------ commands
+
+@contextlib.contextmanager
+def uninterrupted():
+    """Between stopping one shell and starting the next there is no bar to go
+    back to, so Ctrl-C and a closing terminal wait."""
+    caught = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    before = [signal.signal(number, lambda *_: None) for number in caught]
+    try:
+        yield
+    finally:
+        for number, handler in zip(caught, before):
+            signal.signal(number, handler)
+
+
+def switch(store, desktop, target, fresh=False, say=print):
+    title = SHELLS[target].title
+    raw, active, intact = store.live()
+    if refusal := desktop.refuse():
+        raise SwitchError(refusal)
+
+    if active == target and intact and not fresh:
+        if not (trouble := desktop.trouble(target)):
+            say(f"Already on {title}.")
+            return
+        say(f"Already on {title}, but {trouble}. Restarting it.")
+        with uninterrupted():
+            desktop.stop()
+            trouble = desktop.start(target)
+        if trouble:
+            raise SwitchError(f"{title} still has a problem: {trouble}")
+        say(f"{title} is back.")
+        return
+
+    new, updates = store.plan(target, parse(raw) or {}, fresh)
+    with uninterrupted():
+        desktop.stop()
+        raw, active, intact = store.live()  # the shell may have saved on its way out
+        recorded = store.recorded()
+        if raw is not None:
+            store.snapshot(active if intact else "mixed", raw)
+            if intact:
+                store.keep(active, raw)
+        store.activate(target, new)
+        if target != "omacale":
+            desktop.leave_omacale()
+        trouble = desktop.start(target)
+        if trouble and raw is not None and active:
+            store.undo(raw, recorded)
+            again = desktop.start(active)
+            raise SwitchError(f"{title} did not come up ({trouble}), so " + (
+                f"{SHELLS[active].title} is back." if not again else
+                f"{SHELLS[active].title} was put back, but it has a problem too: {again}. Try: omarchy restart shell"))
+        if trouble:
+            raise SwitchError(f"{title} has a problem: {trouble}. Try: omarchy restart shell")
+
+    say(f"Now on {title}." + (f" Go back with: desktop-shell {active}" if active and active != target else ""))
+    if not intact:
+        say(f"The config before this wasn't one desktop-shell had set up, so it was only kept in {store.state / 'history'}.")
+    if updates:
+        say("Updates changed these defaults while you were away, and your edits were kept on top:")
+        for line in updates:
+            say(f"  {line}")
+    for line in desktop.leftovers(target):
+        say(f"Note: {line}")
+
+
+def check(store, desktop, say=print):
+    """Print one line per fact; return the problems."""
+    problems = []
+
+    def report(good, line):
+        say(f"  {'✓' if good else '!'} {line}")
+        if not good:
+            problems.append(line)
+
+    raw, active, intact = store.live()
+    if active is None:
+        report(False, f"{store.live_path} can't be read; switching to any shell replaces it")
+    else:
+        trouble = desktop.trouble(active)
+        report(not trouble, f"{SHELLS[active].title} is active" + (f", but {trouble}" if trouble else " and healthy"))
+        for line in desktop.leftovers(active):
+            report(False, line)
+    if active and not intact:
+        report(False, f"something other than desktop-shell changed the bar; `desktop-shell {active}` sets it up properly")
+    for name in store.ungated():
+        report(False, f"~/.config/hypr/{name} no longer follows the active shell; an older copy is beside it")
+    for name, shell in SHELLS.items():
+        if name == active:
+            continue
+        try:
+            _, updates = store.plan(name, parse(raw) or {})
+            report(True, f"{shell.title} is ready to switch to" + (
+                f", with {len(updates)} change(s) from updates: {', '.join(updates[:6])}" if updates else ""))
+        except SwitchError as error:
+            report(False, f"{shell.title} can't be switched to: {error}")
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="desktop-shell", usage="desktop-shell <command> [--fresh]", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
+    parser.add_argument("command", nargs="?", choices=[*SHELLS, "status", "check"], help=argparse.SUPPRESS)
+    parser.add_argument("--fresh", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("-h", "--help", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.help or not args.command:
+        print(__doc__.split("\n\nOnly ")[0])
+        return 0
+
+    home = Path.home()
+    omarchy = Path(os.environ.setdefault("OMARCHY_PATH", "/usr/share/omarchy"))
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
+    runtime = os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    if "HYPRLAND_INSTANCE_SIGNATURE" not in os.environ:  # over SSH, to rescue the desktop
+        sessions = sorted(Path(runtime, "hypr").glob("*/"), key=lambda path: path.stat().st_mtime)
+        if sessions:
+            os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = sessions[-1].name
+    store = Store(config_home, state_home / "desktop-shell", omarchy)
+    desktop = Desktop(omarchy, store.plugins, state_home)
+
+    if args.command == "status":
+        _, active, intact = store.live()
+        print(active or "unknown")
+        if not intact:
+            print("Something other than desktop-shell changed shell.json; run: desktop-shell check", file=sys.stderr)
+        return 0
+
+    store.state.mkdir(parents=True, exist_ok=True)
+    with open(store.state / "lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SwitchError("another switch is still running")
+        if args.command in SHELLS:
+            switch(store, desktop, args.command, args.fresh)
+            return 0
+        raw, active, intact = store.live()
+        if args.after_update and active and intact:
+            store.keep(active, raw)
+        problems = check(store, desktop)
+        if args.after_update and problems:
+            run("notify-send", "-u", "critical", "-a", "desktop-shell", "Desktop shells need a look after the update", "\n".join(problems))
+        return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SwitchError as error:
+        sys.exit(f"desktop-shell: {error}")

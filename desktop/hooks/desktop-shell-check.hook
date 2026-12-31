@@ -1,0 +1,5 @@
+#!/bin/bash
+# After an Omarchy update: keep a copy of the desktop config that is now in use,
+# and say so if one of the desktops (Omarchy, Omacale, Meridian) can no longer be
+# switched to. See ~/.local/bin/desktop-shell.
+exec "$HOME/.local/bin/desktop-shell" check --after-update
