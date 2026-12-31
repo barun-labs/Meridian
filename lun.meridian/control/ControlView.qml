@@ -6,6 +6,7 @@ import "../kit"
 import "../state"
 import "../model/Controls.js" as Model
 import "../model/Icons.js" as Icons
+import "../model/Settings.js" as Choices
 
 // The control centre: what is turned on, off, up and down in a day, on one card.
 // Wi-Fi, Bluetooth and sound open a page of their own; anything rarer is one step
@@ -18,7 +19,7 @@ Item {
   readonly property int inset: Style.space(18)
   property string page: ""   // "", "wifi", "bluetooth" or "sound"
   readonly property Item card: page === "wifi" ? wifi : page === "bluetooth" ? bluetooth : page === "sound" ? sound : main
-  implicitWidth: Style.space(404)
+  implicitWidth: Style.space(Prefs.controlWidth)
   implicitHeight: card.implicitHeight + inset * 2
 
   function shown() { page = Meridian.page; Meridian.page = ""; Meridian.cursor = null; keys.forceActiveFocus() }
@@ -35,6 +36,27 @@ Item {
     if (Controls.mains) return Controls.charge >= 0.99 ? strings.t("battery.full") : span ? strings.t("battery.until").arg(span) : strings.t("battery.mains")
     return span ? strings.t("battery.left").arg(span) : strings.t("battery.on")
   }
+
+  // The parts of the first page, in the order chosen.
+  readonly property var parts: ({ tiles: tiles, switches: switches, levels: levelled, song: song, foot: foot })
+  // The round switches: a sign, whether it is on, what it is called and what it does.
+  function step(command) { host.close(); Quickshell.execDetached(["bash", "-c", "sleep 0.15; " + command]) }
+  readonly property var knobs: ({
+    quiet: [Icons.bellOff, Controls.quiet, "quiet", Controls.toggleQuiet],
+    night: [Icons.moon, Controls.night, "night", Controls.toggleNight],
+    awake: [Icons.coffee, Controls.awake, "awake", Controls.toggleAwake],
+    profile: [Icons[Controls.profileName(Controls.profile)], Controls.profileName(Controls.profile) !== "balanced", "profile." + Controls.profileName(Controls.profile), Controls.cycleProfile],
+    microphone: [Controls.inputMuted ? Icons.microphoneOff : Icons.microphone, Controls.inputMuted, "knob.microphone", Controls.toggleInputMute],
+    background: [Icons.picture, false, "knob.background", function() { Quickshell.execDetached(["omarchy-theme-bg-next"]) }],
+    screenshot: [Icons.photo, false, "knob.screenshot", function() { view.step("omarchy-capture-screenshot") }],
+    record: [Icons.record, false, "knob.record", function() { view.step("omarchy-capture-screenrecording --status && omarchy-capture-screenrecording --stop-recording || omarchy-capture-screenrecording") }],
+    words: [Icons.words, false, "knob.words", function() { view.step("omarchy-capture-text") }],
+    dropper: [Icons.dropper, false, "knob.dropper", function() { view.step("hyprpicker -a") }],
+    clipboard: [Icons.clipboard, false, "knob.clipboard", function() { view.step("omarchy-menu-clipboard") }],
+    emoji: [Icons.emoji, false, "knob.emoji", function() { view.step("omarchy-menu-emoji") }],
+    lock: [Icons.lock, false, "act.lock", function() { view.step("omarchy-system-lock") }],
+    sleep: [Icons.sleep, false, "knob.sleep", function() { view.step("systemctl suspend") }]
+  })
 
   component Heading: Item {
     id: heading
@@ -72,6 +94,14 @@ Item {
       width: parent.width
       spacing: Style.space(12)
 
+      Repeater {
+        model: Prefs.controlParts ? Prefs.controlParts.split(" ") : []
+        Loader { required property string modelData; width: main.width; sourceComponent: view.parts[modelData]; visible: modelData !== "song" || !!Controls.player }
+      }
+      Label { visible: !Prefs.controlParts; height: Style.space(40); verticalAlignment: Text.AlignVCenter; text: view.strings.t("controls.empty"); opacity: Meridian.soft }
+    }
+    Component {
+      id: tiles
       Row {
         width: parent.width
         spacing: Style.space(10)
@@ -98,26 +128,29 @@ Item {
           onOpened: view.turn("bluetooth")
         }
       }
-
-      Row {
-        width: parent.width
+    }
+    Component {
+      id: switches
+      Grid {
+        id: knobs
+        readonly property var names: Prefs.controlSwitches ? Prefs.controlSwitches.split(" ") : []
+        columns: Math.max(1, Math.min(Prefs.controlRow, names.length))
         Repeater {
-          model: [
-            { icon: Icons.bellOff, on: Controls.quiet, name: "quiet", act: Controls.toggleQuiet },
-            { icon: Icons.moon, on: Controls.night, name: "night", act: Controls.toggleNight },
-            { icon: Icons.coffee, on: Controls.awake, name: "awake", act: Controls.toggleAwake },
-            { icon: Icons[Controls.profileName(Controls.profile)], on: Controls.profileName(Controls.profile) !== "balanced", name: "profile." + Controls.profileName(Controls.profile), act: Controls.cycleProfile }
-          ]
+          model: knobs.names
           Item {
-            required property var modelData
-            width: main.width / 4
+            id: knob
+            required property string modelData
+            readonly property var is: view.knobs[modelData] || []
+            width: main.width / knobs.columns
             height: Style.space(68)
-            Round { id: knob; anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(2); size: Style.space(42); icon: parent.modelData.icon; on: parent.modelData.on; iconSize: Style.space(18); onPressed: parent.modelData.act() }
-            Label { anchors { top: knob.bottom; topMargin: Style.space(6); horizontalCenter: parent.horizontalCenter } text: view.strings.t(parent.modelData.name); opacity: parent.modelData.on ? 1 : Meridian.soft; font.pixelSize: Style.font.caption }
+            Round { id: button; anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(2); size: Style.space(42); icon: knob.is[0]; on: knob.is[1]; iconSize: Style.space(18); onPressed: knob.is[3]() }
+            Label { anchors { top: button.bottom; topMargin: Style.space(6); horizontalCenter: parent.horizontalCenter } width: Math.min(implicitWidth, parent.width - Style.space(4)); elide: Text.ElideRight; text: view.strings.t(knob.is[2]); opacity: knob.is[1] ? 1 : Meridian.soft; font.pixelSize: Style.font.caption }
           }
         }
       }
-
+    }
+    Component {
+      id: levelled
       Item {
         width: parent.width
         height: levels.height + Style.space(14)
@@ -128,6 +161,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           width: parent.width - Style.space(16)
           Item {
+            visible: Choices.has(Prefs.controlLevels, "volume")
             width: parent.width
             height: Style.space(34)
             Level { width: parent.width - more.width; icon: Controls.volumeIcon; value: Controls.volume; off: Controls.muted; onMoved: function(value) { Controls.setVolume(value) } onMuted: Controls.toggleMute() }
@@ -139,13 +173,17 @@ Item {
               Icon { anchors.centerIn: parent; text: Icons.right; size: Style.space(11); opacity: more.held ? 1 : 0.45 }
             }
           }
-          Level { width: parent.width - Style.space(20); visible: Controls.hasInput; icon: Controls.inputMuted ? Icons.microphoneOff : Icons.microphone; value: Controls.inputVolume; off: Controls.inputMuted; onMoved: function(value) { Controls.setInput(value) } onMuted: Controls.toggleInputMute() }
-          Level { width: parent.width - Style.space(20); visible: Controls.brightness >= 0; mutes: false; icon: Icons.sun; value: Controls.brightness; onMoved: function(value) { Controls.setBrightness(value) } }
+          Level { width: parent.width - Style.space(20); visible: Controls.hasInput && Choices.has(Prefs.controlLevels, "microphone"); icon: Controls.inputMuted ? Icons.microphoneOff : Icons.microphone; value: Controls.inputVolume; off: Controls.inputMuted; onMoved: function(value) { Controls.setInput(value) } onMuted: Controls.toggleInputMute() }
+          Level { width: parent.width - Style.space(20); visible: Controls.brightness >= 0 && Choices.has(Prefs.controlLevels, "brightness"); mutes: false; icon: Icons.sun; value: Controls.brightness; onMoved: function(value) { Controls.setBrightness(value) } }
         }
       }
-
-      Media { width: parent.width; visible: !!Controls.player; active: view.active && view.page === "" }
-
+    }
+    Component {
+      id: song
+      Media { active: view.active && view.page === "" }
+    }
+    Component {
+      id: foot
       Item {
         width: parent.width
         height: Style.space(32)

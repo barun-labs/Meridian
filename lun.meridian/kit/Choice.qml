@@ -27,7 +27,7 @@ Item {
     height: parent.height - y * 2
     radius: Style.space(8)
     color: Meridian.accent
-    Behavior on x { enabled: root.visible; NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
+    Behavior on x { enabled: root.visible; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
   }
   Row {
     id: row

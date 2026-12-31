@@ -55,6 +55,10 @@ Singleton {
   readonly property int day: now.getDate()
   readonly property int offset: -now.getTimezoneOffset()
   readonly property var locale: Qt.locale(I18n.formatLocale)
+  readonly property int week: Day.isoWeek(year, month, day)
+  function timeFormat(seconds) { return (Prefs.hours === "12" ? "h:mm" : "HH:mm") + (seconds ? ":ss" : "") + (Prefs.hours === "12" ? " AP" : "") }
+  function clockText(minute) { return Day.clockText(minute, Prefs.hours === "12") }
+  function clockThere(zone, minute) { return offsets[zone] === undefined ? "" : clockText(Day.there(minute, offsets[zone], offset).minute) }
   readonly property var cities: Prefs.cities
   property var offsets: ({})
   readonly property var here: Day.hereCity(cities, offsets, offset)
@@ -120,7 +124,8 @@ Singleton {
   function open(part) { var found = place(part); if (found) found.open() }
   // On a page of its own, which the control centre has.
   property string page: ""
-  function openAt(part, page) { root.page = page || ""; open(part) }
+  property string spot: ""      // the setting to point out there
+  function openAt(part, page, spot) { root.page = page || ""; root.spot = spot || ""; open(part) }
   function close(part) { places.forEach(function(place) { if (place.part === part) place.close() }) }
   // Tab goes round these three. The bar's own way of switching mixes up two
   // widgets of one plugin in the same section.
@@ -149,6 +154,7 @@ Singleton {
   function path(url) { return decodeURIComponent(String(url).replace(/^[a-z]+:\/\//, "")) }
 
   property var library: null
+  property string edge: "top"    // the one of the screen the bar is on
   property bool samples: false   // the settings were opened, which show every typeface in itself
 
   // What a click can be set to do (ACTS in model/Settings.js).
@@ -168,6 +174,9 @@ Singleton {
   // The sections of each screen's bar, as Omarchy laid them out: { left, centerBegin,
   // center, centerEnd, right }. SkyLine draws the ground of a bar in islands by them.
   property var sections: ({})
+  property var arrived: []
+  function laid(place) { if (arrived.indexOf(place) < 0) arrived.push(place); settle.restart() }
+  Timer { id: settle; interval: 60; onTriggered: { var seen = {}; root.arrived.forEach(function(place) { if (place && place.screenName && !seen[place.screenName]) { seen[place.screenName] = true; root.survey(place) } }); root.arrived = [] } }
   function survey(place) {
     var window = place && place.QsWindow ? place.QsWindow.window : null
     if (!window || !window.contentItem) return
@@ -176,7 +185,7 @@ Singleton {
       for (var i = 0; i < item.children.length; i++) {
         var child = item.children[i]
         if (typeof child.region === "string" && child.rowMemo !== undefined) { if (!found[child.region] || child.visible) found[child.region] = child }
-        else if (depth < 6) look(child, depth + 1)
+        else if (depth < 10) look(child, depth + 1)
       }
     }
     look(window.contentItem, 0)

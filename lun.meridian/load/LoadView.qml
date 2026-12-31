@@ -84,20 +84,10 @@ Item {
     Meter { visible: parent.note !== ""; x: view.pad; y: Style.space(75); width: parent.width - x * 2; share: parent.share }
   }
 
-  Page {
-    id: page
-    anchors.fill: parent
-    onLeave: view.host.close()
-    onTabRequested: function(direction) { view.host.switchPanel(direction) }
-    onBare: view.monitor()
-
-    Column {
-      id: all
-      x: view.inset
-      y: view.inset
-      width: parent.width - view.inset * 2
-      spacing: view.gap
-
+  // The parts, in the order chosen.
+  readonly property var parts: ({ processor: processor, gauges: gauges, network: network, programs: busy })
+    Component {
+      id: processor
       // ---- the processor: now, lately, and each of its cores
       Card {
         height: Style.space(146)
@@ -144,7 +134,9 @@ Item {
           }
         }
       }
-
+    }
+    Component {
+      id: gauges
       // ---- how full, how busy
       Row {
         spacing: view.gap
@@ -158,7 +150,9 @@ Item {
         }
         Gauge { readonly property var disk: Load.disk || { used: 0, total: 0 }; name: view.strings.t("disk"); value: disk.total ? view.amount(disk.used) : ""; note: disk.total ? view.strings.t("ofTotal").arg(view.amount(disk.total)) : ""; share: disk.total ? disk.used / disk.total : 0 }
       }
-
+    }
+    Component {
+      id: network
       // ---- the network
       Card {
         height: Style.space(88)
@@ -178,11 +172,13 @@ Item {
         Graph { x: view.lane; y: Style.space(16); width: parent.width - x - view.pad; height: Style.space(56); count: view.downs.length; values: view.downs.map(function(rate) { return 0.02 + 0.98 * rate / view.most }); color: Meridian.sky.day; fill: 0.26 }
         Graph { x: view.lane; y: Style.space(16); width: parent.width - x - view.pad; height: Style.space(56); count: view.ups.length; values: view.ups.map(function(rate) { return 0.02 + 0.98 * rate / view.most }); color: Meridian.sky.gold; fill: 0.18 }
       }
-
+    }
+    Component {
+      id: busy
       // ---- the programs, the busy ones first, then the largest
       Card {
         id: programs
-        readonly property int lines: 6
+        readonly property int lines: Prefs.loadPrograms
         readonly property int column: Style.space(82)
         height: Style.space(37) + lines * Style.space(30) + Style.space(8)
         Name { x: view.pad; y: Style.space(12); text: view.strings.t("programs") }
@@ -230,6 +226,26 @@ Item {
             }
           }
         }
+      }
+    }
+
+  Page {
+    id: page
+    anchors.fill: parent
+    onLeave: view.host.close()
+    onTabRequested: function(direction) { view.host.switchPanel(direction) }
+    onBare: view.monitor()
+
+    Column {
+      id: all
+      x: view.inset
+      y: view.inset
+      width: parent.width - view.inset * 2
+      spacing: view.gap
+
+      Repeater {
+        model: Prefs.loadParts ? Prefs.loadParts.split(" ") : []
+        Loader { required property string modelData; width: all.width; sourceComponent: view.parts[modelData] }
       }
 
       Item {

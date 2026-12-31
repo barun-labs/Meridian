@@ -17,15 +17,39 @@ Singleton {
   readonly property int barWeight: weights[Prefs.barWeight]
   // Names stand out from what is beside them by one step.
   readonly property int barStrong: ({ light: Font.Normal, regular: Font.Medium, medium: Font.DemiBold, bold: Font.Bold })[Prefs.barWeight]
+  readonly property int barFine: ({ light: Font.Light, regular: Font.Light, medium: Font.Normal, bold: Font.Medium })[Prefs.barWeight]
   readonly property int barFont: Math.max(7, Style.font.body + Prefs.barText)
   readonly property int barSmall: Math.max(7, Style.font.bodySmall + Prefs.barText)
   readonly property int clockFont: Math.max(7, Style.font.subtitle + Prefs.barText + Prefs.clockSize)
 
-  // ---- signs. The other sets come with Meridian, each as a font with the same places.
-  readonly property var sets: ["Material", "Symbols", "Symbols Fill", "Phosphor", "Phosphor Thin", "Phosphor Light", "Phosphor Bold", "Phosphor Fill", "Lucide", "Tabler"]
-  readonly property string signs: sets.indexOf(Prefs.signs) > 0 && drawn.status === FontLoader.Ready ? drawn.name : ""
-  FontLoader { id: drawn; source: root.sets.indexOf(Prefs.signs) > 0 ? root.fileOf(Prefs.signs) : "" }
-  function fileOf(set) { return Qt.resolvedUrl("../signs/" + set.replace(/ /g, "") + ".ttf") }
+  // ---- signs. The sets come with Meridian, each a font with the same places, besides the
+  // icon font of Omarchy; "Colour" is pictures, with the filled signs where one ink is needed.
+  readonly property var sets: ["Material", "Colour", "Symbols", "Symbols Fill", "Phosphor", "Phosphor Thin", "Phosphor Light", "Phosphor Bold", "Phosphor Fill", "Lucide", "Tabler"]
+  function family(set) { return "Meridian " + (set === "Colour" ? "Phosphor Fill" : set) }
+  function ready(set) { return set === Prefs.signs ? signs.status === FontLoader.Ready : Meridian.samples }
+  function fileOf(set) { return Qt.resolvedUrl("../signs/" + (set === "Colour" ? "Phosphor Fill" : set).replace(/ /g, "") + ".ttf") }
+  FontLoader { id: signs; source: root.sets.indexOf(Prefs.signs) > 0 ? root.fileOf(Prefs.signs) : "" }
+
+  // Where a glyph's ink is, for a font size of one: its middle, and its longer side.
+  property var inks: ({})
+  function ink(family, glyph) {
+    var known = inks[family] || (inks[family] = {})
+    if (known[glyph]) return known[glyph]
+    var ruler = family === Style.font.resolvedFamily ? iconFont : otherFont
+    if (ruler === otherFont && otherFont.font.family !== family) otherFont.font.family = family
+    var box = ruler.tightBoundingRect(glyph)
+    return known[glyph] = { x: (box.x + box.width / 2) / 400, y: (box.y + box.height / 2) / 400, most: Math.max(box.width, box.height) / 400 }
+  }
+  FontMetrics { id: iconFont; font { family: Style.font.resolvedFamily; pixelSize: 400 } }
+  FontMetrics { id: otherFont; font.pixelSize: 400 }
+
+  // ---- the panels' glass and outline. A light one needs a little more of both.
+  readonly property real pane: Math.min(1, Prefs.glass / 100 + (Meridian.light && Prefs.glass < 100 ? 0.04 : 0))
+  readonly property real edge: Prefs.outline ? Prefs.outline / 100 + (Meridian.light ? 0.02 : 0) : 0
+  readonly property color card: Util.alpha(Meridian.palette.ground, pane)
+  readonly property color rim: Util.alpha(Meridian.palette.ink, edge)
+  readonly property real dusk: Prefs.shadow / 40                // the shadow, 1 as designed
+  readonly property real sunlight: Prefs.hourLight / 100 * (Meridian.light ? 0.16 : 0.13)
 
   // ---- the bar. Its sizes grow with the text, as Omarchy's do.
   function sized(px) { return Math.round(px * Style.fontScale) }

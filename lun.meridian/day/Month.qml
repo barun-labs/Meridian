@@ -11,17 +11,37 @@ Column {
   property int months: 0
   property real cell: 30
   property color accent
-  readonly property int firstDay: Meridian.locale.firstDayOfWeek % 7
+  readonly property int firstDay: ({ monday: 1, sunday: 0, saturday: 6 })[Prefs.weekStart] ?? Meridian.locale.firstDayOfWeek % 7
+  readonly property int gutter: Prefs.weekNumbers ? Style.space(24) : 0
   readonly property var grid: Day.month(Meridian.year, Meridian.month, months, firstDay)
   spacing: Style.space(6)
 
   Label {
     text: new Date(month.grid.year, month.grid.month, 1, 12).toLocaleString(Meridian.locale, "MMMM yyyy")
-    x: Style.space(6)
+    x: Style.space(6) + month.gutter
     font.weight: Font.DemiBold
     opacity: month.months === 0 ? 1 : Math.max(0.75, Meridian.soft)
   }
-  Grid {
+  Row {
+   // The weeks are the ones their Thursdays are in, wherever the row starts.
+   Column {
+    visible: month.gutter > 0
+    topPadding: Style.space(20)
+    Repeater {
+      model: month.gutter ? 6 : 0
+      Label {
+        required property int index
+        readonly property int first: month.grid.days[index * 7 + 6] || month.grid.days[index * 7]
+        width: month.gutter; height: Style.space(24)
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignHCenter
+        text: first ? Day.isoWeek(month.grid.year, month.grid.month, month.grid.days[index * 7 + 6] ? first - 6 + (11 - month.firstDay) % 7 : first + (11 - month.firstDay) % 7) : ""
+        opacity: Meridian.faint * 0.8
+        font { pixelSize: Style.font.caption; features: ({ tnum: 1 }) }
+      }
+    }
+   }
+   Grid {
     columns: 7
     Repeater {
       model: 7
@@ -53,11 +73,12 @@ Column {
         Label {
           anchors.centerIn: parent
           text: parent.modelData || ""
-          color: parent.today ? Meridian.palette.ground : Commons.Color.popups.text
+          color: parent.today ? Meridian.accentInk : Commons.Color.popups.text
           opacity: parent.today ? 1 : (parent.index + month.firstDay) % 7 % 6 === 0 ? Meridian.soft - 0.08 : 0.95
           font { pixelSize: Style.font.bodySmall; weight: parent.today ? Font.Bold : Font.Normal; features: ({ tnum: 1 }) }
         }
       }
     }
+   }
   }
 }

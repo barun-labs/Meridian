@@ -42,8 +42,8 @@ Item {
     readonly property color rose: Meridian.sky.rose
     readonly property color gold: Meridian.sky.gold
     readonly property color day: Meridian.sky.day
-    Behavior on value { enabled: !root.dragging; NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-    Behavior on held { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
+    Behavior on value { enabled: !root.dragging; NumberAnimation { duration: Look.time(140); easing.type: Easing.OutCubic } }
+    Behavior on held { NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
   }
 
   MouseArea {

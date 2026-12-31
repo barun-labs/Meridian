@@ -33,6 +33,7 @@ Singleton {
   readonly property string signColor: values.signColor
   readonly property bool programLogos: values.programLogos
   readonly property string iconPack: values.iconPack
+  readonly property bool packEverywhere: values.packEverywhere
   readonly property string iconStyle: values.iconStyle
   readonly property string iconPlate: values.iconPlate
   readonly property string appIconsText: JSON.stringify(values.appIcons)

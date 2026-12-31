@@ -13,6 +13,6 @@ Item {
   readonly property string picture: Apps.picture(app)
   width: size
   height: size
-  AppIcon { visible: root.picture !== ""; size: root.size; source: root.picture }
+  AppIcon { visible: root.picture !== ""; size: root.size; source: root.picture; ink: root.ink }
   Icon { visible: root.picture === "" && !!root.app; anchors.centerIn: parent; size: root.size * 0.9; text: root.app ? root.app.sign : ""; color: root.ink }
 }

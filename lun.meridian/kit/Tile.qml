@@ -20,7 +20,7 @@ Item {
     radius: Style.space(16)
     color: Commons.Color.popups.text
     opacity: body.held ? 0.13 : 0.075
-    Behavior on opacity { NumberAnimation { duration: Style.duration(90) } }
+    Behavior on opacity { NumberAnimation { duration: Look.time(90) } }
   }
   Press {
     id: body
@@ -33,7 +33,7 @@ Item {
       width: Style.space(36); height: width; radius: width / 2
       color: root.on ? Meridian.accent : Util.alpha(Commons.Color.popups.text, 0.12)
       scale: body.down ? 0.94 : 1
-      Behavior on color { ColorAnimation { duration: Style.duration(140) } }
+      Behavior on color { ColorAnimation { duration: Look.time(140) } }
       Icon { anchors.centerIn: parent; text: root.icon; size: Style.space(17); color: root.on ? Meridian.accentInk : Commons.Color.popups.text }
     }
     Column {

@@ -68,7 +68,11 @@ Lifted {
   readonly property int cardHeight: Math.min(view ? view.implicitHeight : 0, screenHeight - gap * 2 - (upright ? 0 : thickness))
   readonly property point home: {
     if (!place) return lastHome
-    if (place.centered) return Qt.point(Math.round((screenWidth - cardWidth) / 2), Math.round(screenHeight * 0.2))
+    if (place.centered) {
+      // The launcher grows as it finds, so in the middle it is its field that stays there.
+      var middle_ = (screenHeight - cardHeight) / 2, upper = place.part === "mark" && Prefs.launcherPlace === "middle" ? screenHeight * 0.33 : screenHeight * 0.2
+      return Qt.point(Math.round((screenWidth - cardWidth) / 2), Math.round(Math.max(gap, place.part === "mark" ? upper : Math.min(upper, middle_))))
+    }
     var middle = place.mapToItem(null, place.width / 2, place.height / 2)
     var x = edge === "left" ? thickness + gap : edge === "right" ? screenWidth - thickness - gap - cardWidth : middle.x - cardWidth / 2
     var y = edge === "top" ? thickness + gap : edge === "bottom" ? screenHeight - thickness - gap - cardHeight : middle.y - cardHeight / 2
@@ -81,12 +85,12 @@ Lifted {
   WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   anchors { top: true; left: true }
   margins { left: home.x - shade; top: home.y - shade }
-  implicitWidth: Math.min(screenWidth, Style.space(900)) + shade * 2
+  implicitWidth: Math.min(screenWidth, Style.space(980)) + shade * 2
   implicitHeight: Math.min(screenHeight - thickness, Style.space(780)) + shade * 2
   // Where the card comes to rest: a region does not follow an item that slides.
   mask: Region { x: stage.shade; y: stage.shade; width: stage.open ? card.width : 0; height: stage.open ? card.height : 0 }
   // The glass goes while the card still covers it; at the end of the fade it would snap.
-  BackgroundEffect.blurRegion: Region { x: stage.shade; y: stage.shade; width: stage.open ? card.width : 0; height: stage.open ? card.height : 0; radius: card.radius }
+  BackgroundEffect.blurRegion: Region { x: stage.shade; y: stage.shade; width: stage.open ? card.width : 0; height: stage.open && Prefs.frost ? card.height : 0; radius: card.radius }
 
   // A click anywhere but here and on the bar closes the panel.
   HyprlandFocusGrab {
@@ -99,20 +103,22 @@ Lifted {
     id: scene
     width: card.width; height: card.height
     x: stage.shade
-    y: stage.shade + (1 - shown) * (stage.edge === "bottom" ? Style.space(8) : -Style.space(8))
+    y: stage.shade + (Prefs.arrival === "slide" ? (1 - shown) * (stage.edge === "bottom" ? Style.space(8) : -Style.space(8)) : 0)
+    scale: Prefs.arrival === "grow" ? 0.965 + 0.035 * shown : 1
+    transformOrigin: stage.edge === "bottom" ? Item.Bottom : stage.edge === "left" ? Item.Left : stage.edge === "right" ? Item.Right : Item.Top
     // Seen from the first frame, coming and going: a fade from nothing wastes one.
     opacity: stage.open ? Math.min(1, 0.4 + shown * 2) : stage.warming ? 0.004 : shown * 0.9
 
     property real shown: stage.open ? 1 : 0
     Behavior on shown {
       NumberAnimation {
-        duration: Style.duration(stage.open ? 100 : 60)
+        duration: Look.time(stage.open ? 100 : 60)
         easing.type: Easing.OutCubic
         onRunningChanged: if (!running && !stage.open) stage.lit = false
       }
     }
 
-    RectangularShadow { anchors.fill: card; radius: card.radius; blur: Style.space(34); offset.y: Style.space(8); color: Qt.rgba(0, 0, 0, Meridian.light ? 0.20 : 0.42) }
+    RectangularShadow { visible: Look.dusk > 0; anchors.fill: card; radius: card.radius; blur: Style.space(34); offset.y: Style.space(8); color: Qt.rgba(0, 0, 0, Math.min(0.9, (Meridian.light ? 0.20 : 0.42) * Look.dusk)) }
     Rectangle {
       id: card
       width: stage.cardWidth
@@ -120,17 +126,17 @@ Lifted {
       clip: true
       radius: Meridian.radius
       // An open card grows to what it is given; a new one starts at its size.
-      Behavior on height { enabled: stage.settled; NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic } }
-      color: Color.popups.background
-      border { width: 1; color: Color.popups.border }
+      Behavior on height { enabled: stage.settled; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+      color: Look.card
+      border { width: 1; color: Look.rim }
 
       // A little of the hour's light falls into every panel from above.
       Rectangle {
-        visible: stage.part !== "clock"
+        visible: stage.part !== "clock" && Look.sunlight > 0
         anchors { fill: parent; margins: 1 }
-        radius: card.radius - 1
+        radius: Math.max(0, card.radius - 1)
         gradient: Gradient {
-          GradientStop { position: 0; color: Util.alpha(stage.lamp, Meridian.light ? 0.16 : 0.13) }
+          GradientStop { position: 0; color: Util.alpha(stage.lamp, Look.sunlight) }
           GradientStop { position: 0.55; color: Util.alpha(stage.lamp, 0) }
         }
       }

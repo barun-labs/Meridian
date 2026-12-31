@@ -4,17 +4,18 @@ import qs.Ui as Ui
 import "../kit"
 import "../state"
 
-// The mark: a click opens the launcher, a right click Omarchy's own menu.
+// The mark: a click opens the launcher, a right click Omarchy's own menu, unless the
+// settings say otherwise.
 Ui.WidgetButton {
   id: button
   required property var host
   bar: host.bar
   hasVisualContent: true
   labelVisible: false
-  fixedWidth: host.vertical ? host.barSize : logo.implicitWidth + Style.space(18)
-  fixedHeight: host.vertical ? Style.space(34) : host.barSize
-  tooltipText: host.opened ? "" : host.strings.t("mark.tooltip")
-  onPressed: function(which) { which === Qt.RightButton ? Meridian.menu("root") : host.toggle() }
+  fixedWidth: host.vertical ? host.barSize : logo.implicitWidth + Look.pad(18)
+  fixedHeight: host.vertical ? logo.implicitHeight + Look.pad(18) : host.barSize
+  tooltipText: host.opened || !Prefs.tooltips ? "" : host.strings.t("mark.tooltip").arg(host.strings.t("act." + Prefs.logoClick)).arg(host.strings.t("act." + Prefs.logoRight))
+  onPressed: function(which) { Meridian.act(which === Qt.RightButton ? Prefs.logoRight : Prefs.logoClick, host) }
 
   Logo {
     id: logo
@@ -22,6 +23,6 @@ Ui.WidgetButton {
     ink: button.foreground
     scale: button.pressScale
     // Upright, a wide picture or three letters have to fit across the bar.
-    size: button.host.vertical ? Style.space(15) : Style.space(17)
+    size: Math.min(Look.sized(Prefs.logoSize), button.host.barSize - Look.inset * 2 - 2) * (button.host.vertical ? 0.88 : 1)
   }
 }

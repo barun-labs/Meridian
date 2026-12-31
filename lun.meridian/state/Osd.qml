@@ -18,6 +18,7 @@ Singleton {
   function open(payload) {
     var next = Model.asked(payload)
     if (!next || (next.level < 0 && !next.text && !next.sign)) return false
+    if (next.sign === "sun" && next.level >= 0) Controls.brightness = next.level
     // An open control centre shows the same thing already.
     if (next.level >= 0 && Controls.open) return true
     var port = next.sink ? PulseAudio.ports[next.sink] : PulseAudio.defaultPort
@@ -25,7 +26,7 @@ Singleton {
     icon = Array.isArray(glyph) ? glyph[next.level >= 0.67 ? 2 : next.level >= 0.34 ? 1 : 0] : glyph || next.sign
     level = next.level; text = next.text; muted = next.muted
     shown = true
-    leave.interval = next.duration
+    leave.interval = Math.round(next.duration * Prefs.popupStay / 100)
     next.duration ? leave.restart() : leave.stop()
     return true
   }

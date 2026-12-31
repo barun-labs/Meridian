@@ -50,12 +50,9 @@ Singleton {
   }
 
   // The first of an app's pictures there is. "" when there is none: then its sign.
-  readonly property string blank: library ? library.iconSource("application-x-executable") : ""
   function picture(app) {
-    if (!app || !library) return ""
-    var source = library.iconSource(app.icons)
-    if (source && source !== blank) return source
-    return app.sign ? "" : library.iconSource(app.other && app.other.length ? app.other : app.icons)
+    if (!app) return ""
+    return Packs.source(app.icons, app.id) || (app.inside ? Packs.logo(app.inside) : "") || (app.sign ? "" : Packs.source(app.other && app.other.length ? app.other : app.icons, app.id, true))
   }
 
   // The window in use. On an empty workspace there is none, where Quickshell goes on
@@ -120,7 +117,7 @@ Singleton {
   }
   // A program that starts or ends without a word about it is noticed in the terminal in use.
   readonly property bool typing: !!active && !!active.wayland && Model.terminal(active.wayland.appId, null)
-  Timer { interval: 3000; repeat: true; running: root.typing && Prefs.windowsShown; onTriggered: root.survey() }
+  Timer { interval: 3000; repeat: true; running: root.typing && Prefs.workspaces === "apps" || Prefs.windowTitle !== "off" || Prefs.windowIcon; onTriggered: root.survey() }
   Component.onCompleted: { Hyprland.refreshToplevels(); again.restart() }
 
   function search(pid) {

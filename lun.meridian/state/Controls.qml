@@ -225,12 +225,16 @@ Singleton {
   readonly property var profiles: PowerProfiles.hasPerformanceProfile ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance] : [PowerProfile.PowerSaver, PowerProfile.Balanced]
   function profileName(profile) { return profile === PowerProfile.PowerSaver ? "saver" : profile === PowerProfile.Performance ? "performance" : "balanced" }
 
+  // Asked now and then too, while the bar shows one of them.
+  property bool told: false
+  onToldChanged: if (told) readSwitches()
+  Connections { target: Meridian; enabled: root.told; function onMinuteChanged() { root.readSwitches() } }
   function readSwitches() {
     quiet = Meridian.ask("notifications", "isDnd") === "on"
-    night = told(Meridian.ask("nightlight", "status"), "enabled")
-    awake = told(Meridian.ask("idle", "status"), "stayAwake")
+    night = says(Meridian.ask("nightlight", "status"), "enabled")
+    awake = says(Meridian.ask("idle", "status"), "stayAwake")
   }
-  function told(answer, key) { try { return JSON.parse(answer || "{}")[key] === true } catch (error) { return false } }
+  function says(answer, key) { try { return JSON.parse(answer || "{}")[key] === true } catch (error) { return false } }
   function toggleQuiet() { quiet = !quiet; Meridian.ask("notifications", "setDnd", [quiet ? "on" : "off"], ["omarchy-toggle-notification-silencing"]) }
   function toggleNight() { night = !night; Meridian.ask("nightlight", night ? "enable" : "disable", [], ["omarchy-toggle-nightlight"]) }
   function toggleAwake() { awake = !awake; Meridian.ask("idle", awake ? "disable" : "enable", [], ["omarchy-toggle-idle", awake ? "stay-awake" : "allow-idle"]) }

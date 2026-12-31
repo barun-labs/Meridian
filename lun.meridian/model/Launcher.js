@@ -125,8 +125,9 @@ function final(id) { return /^system\.(shutdown|reboot|firmware|logout|hibernate
 // search, 0 to 10000: from 7000 for a name, less for a word in what the app says
 // of itself, which is a weak reason ("load" is in every download manager).
 // Each result is { kind, key, title, note, icon, glyph, score }.
-function results(query, apps, windows, menu, used, now, limit) {
-  var text = String(query).trim(), found = [], sum = calculate(text)
+// `also` says whether sums are worked out and the web is offered, which comes last.
+function results(query, apps, windows, menu, used, now, limit, also) {
+  var text = String(query).trim(), found = [], sum = also && !also.sums ? null : calculate(text)
   if (!text) return []
   if (sum !== null) found.push({ kind: "sum", key: String(sum), title: String(sum), note: text, icon: "", glyph: "", score: 100 })
   apps.forEach(function(app) { found.push({ kind: "app", key: app.id, title: app.name, note: app.note, icon: app.icon, glyph: "", score: app.score / 1000 - (app.score < 7000 ? 1.8 : 0) + 1.5 * habit(used, app.id, now) }) })
@@ -138,12 +139,15 @@ function results(query, apps, windows, menu, used, now, limit) {
     var typed = text.toLowerCase(), label = row.label.toLowerCase(), depth = row.kind || !row.path ? 0 : row.path.split("\u203a").length
     // One of the upper rows, called by its name, comes before an app that only has
     // the word somewhere in its name.
-    var named = depth > 1 ? 0 : label === typed || (row.also || []).indexOf(typed) >= 0 ? 8.6 : depth === 0 && label.indexOf(typed) === 0 || (row.names || []).indexOf(typed) >= 0 ? 8.4 : 0
+    var named = depth > 1 || row.deep ? 0 : label === typed || (row.also || []).indexOf(typed) >= 0 ? 8.6 : depth === 0 && label.indexOf(typed) === 0 || (row.names || []).indexOf(typed) >= 0 ? 8.4 : 0
     var how = Math.max(match(row.label, text), match(row.words, text) * 0.95, match(row.path + " " + row.label, text) * 0.6)
     if (!named && !how) return
-    found.push({ kind: row.kind || "menu", key: row.id, title: row.label, note: row.path, icon: "", glyph: row.glyph, needs: row.needs, unless: row.unless, score: (named || (row.kind ? 3.6 : 2.6) + how) - depth * 0.05 - (/^remove\./.test(row.id) ? 1.2 : 0) })
+    found.push({ kind: row.kind || "menu", key: row.id, title: row.label, note: row.path, icon: "", glyph: row.glyph, needs: row.needs, unless: row.unless, score: (named || (row.deep ? 2.2 : row.kind ? 3.6 : 2.6) + how) - depth * 0.05 - (/^remove\./.test(row.id) ? 1.2 : 0) })
   })
-  return found.sort(function(a, b) { return b.score - a.score || a.title.length - b.title.length || a.title.localeCompare(b.title) }).slice(0, limit)
+  found.sort(function(a, b) { return b.score - a.score || a.title.length - b.title.length || a.title.localeCompare(b.title) })
+  // It keeps a line of its own under a few that were found, and is the answer when nothing was.
+  if (also && also.web && text.length > 1) found.splice(Math.min(found.length, 5), 0, { kind: "web", key: text, title: text, note: "", icon: "", glyph: "", score: 0 })
+  return found.slice(0, limit)
 }
 
 if (typeof module !== "undefined") module.exports = { calculate: calculate, habit: habit, note: note, match: match, entries: entries, final: final, results: results }

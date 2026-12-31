@@ -13,6 +13,7 @@ Scope {
   Skin {}
   // Omarchy's own app list, search and way of starting things.
   Binding { target: Meridian; property: "library"; value: root.shell ? root.shell.appLibrary : null }
+  Binding { target: Meridian; property: "edge"; value: root.shell && root.shell.bar && root.shell.bar.position || "top" }
 
   Variants {
     model: Quickshell.screens

@@ -43,6 +43,7 @@ var SHAPE = {
   signColor: { on: "icons/signs", start: "ink", of: ["ink", "own"], own: true },
   programLogos: { on: "icons/apps", start: true },
   iconPack: { on: "icons/apps", start: "", long: 80, own: true },
+  packEverywhere: { on: "icons/apps", start: false, keep: true, when: function(v) { return v.iconPack !== "" } },
   iconStyle: { on: "icons/apps", start: "own", of: ["own", "grey", "tinted", "accent"], own: true },
   iconPlate: { on: "icons/apps", start: "none", of: ["none", "round", "square"], own: true },
   appIcons: { on: "icons/apps", start: {}, check: appIcons, keep: true, own: true },
@@ -137,7 +138,7 @@ var SHAPE = {
 
   // ---- the control centre
   controlParts: { on: "controls/parts", start: "tiles switches levels song foot", pick: ["tiles", "switches", "levels", "song", "foot"] },
-  controlSwitches: { on: "controls/parts", start: "quiet night awake profile", pick: ["quiet", "night", "awake", "profile", "microphone", "shade", "screenshot", "record", "words", "dropper", "clipboard", "emoji", "lock", "sleep"], when: function(v) { return has(v.controlParts, "switches") } },
+  controlSwitches: { on: "controls/parts", start: "quiet night awake profile", pick: ["quiet", "night", "awake", "profile", "microphone", "background", "screenshot", "record", "words", "dropper", "clipboard", "emoji", "lock", "sleep"], when: function(v) { return has(v.controlParts, "switches") } },
   controlLevels: { on: "controls/parts", start: "volume microphone brightness", pick: ["volume", "microphone", "brightness"], when: function(v) { return has(v.controlParts, "levels") } },
   controlWidth: { on: "controls/card", start: 404, from: 340, to: 560, step: 20, unit: "px" },
   controlRow: { on: "controls/card", start: 4, from: 3, to: 7 },

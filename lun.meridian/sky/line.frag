@@ -6,7 +6,7 @@ layout(std140, binding = 0) uniform buf {
   float qt_Opacity;
   float upright;   // 1 on a vertical bar
   float mirrored;  // 1 on the bottom or right edge
-  float bar;       // how deep the bar is, px; 0 when its ground is drawn elsewhere
+  float bar;       // how deep the bar is, px
   vec2 size;       // px
   float now;       // share of the day
   float veil;      // how solid the bar's ground is
@@ -21,9 +21,21 @@ layout(std140, binding = 0) uniform buf {
   float disc;      // the sun's size, 1 as designed, 0 for none
   float sky;       // how much of the sky's colour is in the ground
   float plain;     // 1 when the line has one colour, `tone`
+  float inset;     // px between the screen and a ground that stands apart
+  float bend;      // its corners, px
+  float rimmed;    // how strongly its outline is drawn
+  vec4 isleA;      // where it starts and ends along the bar, px: one, or one for each section
+  vec4 isleB;
   vec4 path;
   vec4 ground, ink, tone, night, dusk, rose, gold, day;
 };
+
+// How far outside a piece of ground a point is, px; 0 for a piece that is not there.
+float beyond(vec2 at, vec2 ends) {
+  if (ends.y - ends.x < 1.0) return 1e4;
+  vec2 half_ = vec2(ends.y - ends.x, bar - inset * 2.0) * 0.5, off = abs(at - vec2(ends.x + half_.x, bar * 0.5)) - half_ + bend;
+  return length(max(off, 0.0)) + min(max(off.x, off.y), 0.0) - bend;
+}
 
 void main() {
   vec2 px = qt_TexCoord0 * size;
@@ -44,9 +56,16 @@ void main() {
   float ends = reach.x < 0.5 ? 1.0 : smoothstep(0.0, 14.0 * unit, along - reach.x) * smoothstep(0.0, 14.0 * unit, reach.y - along);
 
   // The bar's own ground, a little of the sky in it, thinning below the text towards the line.
-  float shade = step(across, bar) * veil * mix(1.0, 0.86, smoothstep(bar * 0.75, bar, across) * step(veil, 0.995));
+  float shade = step(across, bar) * veil * mix(1.0, 0.86, smoothstep(bar * 0.75, bar, across) * step(veil, 0.995)), edge = 0.0;
+  if (inset > 0.0) {
+    vec2 at = vec2(along, across);
+    float d = min(min(beyond(at, isleA.xy), beyond(at, isleA.zw)), min(beyond(at, isleB.xy), beyond(at, isleB.zw)));
+    shade = smoothstep(0.5, -0.5, d) * veil;
+    edge = smoothstep(0.5, -0.5, d) * smoothstep(-1.5, -0.5, d) * rimmed;
+  }
   vec3 color = mix(ground.rgb, light_, sky) * shade;
   float alpha = shade;
+  color = mix(color, ink.rgb, edge); alpha = mix(alpha, 1.0, edge);
 
   if (wide > 0.0) {
     // Light: a soft glow the length of the day so far, and a pool around the lamp.

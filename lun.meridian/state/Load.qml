@@ -11,8 +11,10 @@ Singleton {
   id: root
 
   property int watchers: 0        // bars that show it
+  property bool watched: false    // the signs beside it do
+  property bool warmth: false     // the bar shows how hot it is
   property bool open: false       // the load panel is
-  readonly property int step: 5
+  readonly property int step: Prefs.loadEvery
   readonly property int samples: 72
 
   property var cpu: []            // shares, one for each step, oldest first
@@ -37,6 +39,7 @@ Singleton {
   onOpenChanged: if (open) look()
   function look() {
     stat.reload(); meminfo.reload(); netdev.reload()
+    if (warmth && thermometer.path && !open) { thermometer.reload(); heat = Math.round(Number(thermometer.text()) / 1000) || 0 }
     var text = stat.text(), now = { at: Date.now(), text: text, cpu: Load.cpu(text), net: Load.network(netdev.text()) }
     var used = Load.memory(meminfo.text())
     if (Math.abs(used.used - memory.used) > memory.total / 500 || !memory.total) memory = used
@@ -60,6 +63,10 @@ Singleton {
     stepped = now
   }
 
+  // The processor's own thermometer, looked for once.
+  Process { running: root.warmth && !thermometer.path; command: ["bash", "-c", "for dir in /sys/class/hwmon/hwmon*; do read -r name <\"$dir/name\"; [[ $name =~ ^(coretemp|k10temp|zenpower|cpu_thermal)$ && -r $dir/temp1_input ]] && { echo \"$dir/temp1_input\"; exit; }; done"]; stdout: StdioCollector { onStreamFinished: thermometer.path = text.trim() } }
+  FileView { id: thermometer; path: ""; blockAllReads: true; preload: false; printErrors: false }
+
   FileView { id: stat; path: "/proc/stat"; blockAllReads: true; preload: false }
   FileView { id: meminfo; path: "/proc/meminfo"; blockAllReads: true; preload: false }
   FileView { id: netdev; path: "/proc/net/dev"; blockAllReads: true; preload: false }
@@ -68,7 +75,7 @@ Singleton {
     interval: root.open ? 1000 : root.step * 1000
     repeat: true
     triggeredOnStart: true
-    running: root.open || root.watchers > 0
+    running: root.open || root.watchers > 0 || root.watched
     onTriggered: root.look()
   }
 

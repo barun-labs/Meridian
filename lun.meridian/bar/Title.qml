@@ -18,44 +18,41 @@ Ui.WidgetButton {
   readonly property string title: !window || !app || Prefs.windowTitle === "app" || Prefs.windowTitle === "off" ? "" : Title.trim(window.title, named ? app.name : "", app.terminal)
   // Up to the middle of the bar, where the clock is; with no room left, not at all.
   readonly property real half: QsWindow.window ? QsWindow.window.width / 2 : Style.space(900)
-  readonly property int most: Math.min(Style.space(Number(host.setting("maxWidth", 400))), half - Style.space(200) - (Meridian.spans[host.screenName + "/spaces"] || 0))
-  readonly property real before: Style.space(8) + (face.visible ? face.width + Style.space(8) : 0)
+  readonly property int most: Math.min(Style.space(Prefs.titleWidth), half - Style.space(200) - (Meridian.spans[host.screenName + "/spaces"] || 0))
+  readonly property int pad: Look.pad(8)
+  readonly property real before: pad + (face.visible ? face.width + pad : 0)
 
   bar: host.bar
   hasVisualContent: !!app && !host.vertical && most > Style.space(110) && (Prefs.windowIcon || name !== "" || title !== "")
   labelVisible: false
   pressFeedbackButtons: Qt.NoButton
-  fixedWidth: hasVisualContent ? Math.min(most, Math.ceil(before + label.implicitWidth + (title ? measure.advanceWidth + (name ? Style.space(9) : 1) : 0)) + Style.space(8)) : 0.01
+  fixedWidth: hasVisualContent ? Math.min(most, Math.ceil(before + label.implicitWidth + (title ? measure.advanceWidth + (name ? pad + 1 : 1) : 0)) + pad) : 0.01
   fixedHeight: host.barSize
-  tooltipText: line.truncated ? title : ""
-  onPressed: function(which) { if (!window) return; which === Qt.MiddleButton ? window.wayland.close() : Apps.go(window) }
+  tooltipText: line.truncated && Prefs.tooltips ? title : ""
+  onPressed: function(which) { if (!window) return; if (which === Qt.MiddleButton && Prefs.titleClose) window.wayland.close(); else Apps.go(window) }
 
-  Face { id: face; visible: Prefs.windowIcon; x: Style.space(8); anchors.verticalCenter: parent.verticalCenter; size: Style.space(19); app: root.app; ink: root.foreground }
+  Face { id: face; visible: Prefs.windowIcon; x: root.pad; anchors.verticalCenter: parent.verticalCenter; size: Math.max(12, Look.sized(Prefs.appSize) - 1); app: root.app; ink: root.foreground }
   // Measured apart: a line that elides would answer with the width it was given.
   TextMetrics { id: measure; font: line.font; text: root.title }
-  Text {
+  Words {
     id: label
-    textFormat: Text.PlainText
     x: root.before
-    width: Math.min(implicitWidth, root.width - x - Style.space(8))
+    width: Math.min(implicitWidth, root.width - x - root.pad)
     anchors.verticalCenter: parent.verticalCenter
     text: root.name
     color: root.foreground
     elide: Text.ElideRight
-    font { family: Style.font.family; pixelSize: Style.font.body; weight: Font.DemiBold }
-    renderType: Text.NativeRendering
+    font.weight: Look.barStrong
   }
-  Text {
+  Words {
     id: line
-    textFormat: Text.PlainText
-    x: root.before + (root.name ? label.width + Style.space(8) : 0)
-    width: Math.max(0, root.width - x - Style.space(8))
+    x: root.before + (root.name ? label.width + root.pad : 0)
+    width: Math.max(0, root.width - x - root.pad)
     anchors.verticalCenter: parent.verticalCenter
     text: root.title
     color: root.foreground
     opacity: root.name ? Meridian.soft : 0.9
     elide: Text.ElideRight
-    font { family: Style.font.family; pixelSize: Style.font.body }
-    renderType: Text.NativeRendering
+    font.weight: Look.barFine
   }
 }

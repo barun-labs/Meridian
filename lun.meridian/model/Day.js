@@ -8,9 +8,10 @@ var AWAKE = [7 * 60, 23 * 60]
 
 function wrap(minute) { return ((minute % DAY) + DAY) % DAY }
 
-function clockText(minute) {
+function clockText(minute, halves) {
   var m = wrap(Math.round(minute))
   var pad = function(n) { return (n < 10 ? "0" : "") + n }
+  if (halves) return (Math.floor(m / 60) % 12 || 12) + ":" + pad(m % 60) + (m < 720 ? " am" : " pm")
   return pad(Math.floor(m / 60)) + ":" + pad(m % 60)
 }
 
@@ -35,12 +36,13 @@ function hereCity(list, offsets, hereOffset) {
 }
 
 // How many of the cities are at work in each half hour of the day here.
-function workCounts(offsets, hereOffset) {
+function workCounts(offsets, hereOffset, work) {
+  work = work || WORK
   var counts = []
   for (var slot = 0; slot < 48; slot++) {
     counts.push(offsets.filter(function(offset) {
       var local = wrap(slot * 30 + 15 - hereOffset + offset)
-      return local >= WORK[0] && local < WORK[1]
+      return local >= work[0] && local < work[1]
     }).length)
   }
   return counts
