@@ -183,8 +183,11 @@ Singleton {
     if (raw) values = Model.clean(raw)
     else console.warn("Meridian: " + path + " is not valid JSON, keeping what is in use")
   }
-  // Told once the file holds what is in use, for what reads it outside the shell.
-  signal saved()
+  // Hyprland reads the file for its windows and its keys (chosen.lua), so it is told once
+  // the file has others.
+  readonly property string outside: JSON.stringify(Object.keys(Model.SHAPE).filter(function(name) { return /^(win|key)[A-Z]/.test(name) }).map(function(name) { return values[name] }))
+  property string taught: ""
+  function teach() { if (outside === taught) return; taught = outside; Quickshell.execDetached(["hyprctl", "reload", "config-only"]) }
   FileView {
     id: file
     path: root.path
@@ -195,13 +198,13 @@ Singleton {
     onFileChanged: reload()
     // What is about to be saved is newer than what was just read.
     onLoaded: if (!save.running && text() !== root.written) root.take()
-    onSaved: root.saved()
+    onSaved: root.teach()
   }
   Timer {
     id: save
     interval: 350
     onTriggered: { root.written = JSON.stringify(Model.chosen(root.values), null, 2) + "\n"; file.setText(root.written) }
   }
-  Component.onCompleted: if (file.text()) take()
+  Component.onCompleted: { if (file.text()) take(); taught = outside }
   Component.onDestruction: if (save.running) { save.stop(); save.triggered() }
 }

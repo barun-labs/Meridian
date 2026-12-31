@@ -1,6 +1,7 @@
 #!/bin/bash
 # The icon packs on this machine.
-#   pack.sh list                  every pack:  id <tab> name <tab> pictures of a few common apps
+#   pack.sh list                  every pack:  id <tab> name <tab> pictures of a few common apps. The first, without an
+#                                 id, is every app's own icon: hicolor, but for what Omarchy draws in a theme's colours
 #   pack.sh index <id> <file>     writes which pictures one has, unless <file> is up to date; says "new" if it did
 #   pack.sh find <folder> <words> pictures of that name in all of them, by the indexes kept in <folder>
 set -u
@@ -10,7 +11,12 @@ places=("$HOME/.local/share/icons" "$HOME/.icons" /usr/local/share/icons /usr/sh
 where() { local place; for place in "${places[@]}"; do [[ -f $place/$1/index.theme ]] && { printf '%s\n' "$place/$1"; return 0; }; done; return 1; }
 
 list() {
-  local place theme id name seen=" " files found sample wanted
+  local place theme id name seen=" " files="" found sample wanted many=0
+  for sample in firefox chromium google-chrome brave-desktop zen-browser code vscode spotify com.spotify.Client org.gnome.Nautilus discord telegram obsidian vlc gimp org.kde.dolphin steam libreoffice-calc onlyoffice-desktopeditors remmina org.remmina.Remmina nvim btop kitty Alacritty mpv; do
+    for found in /usr/share/icons/hicolor/{128x128,scalable,64x64,256x256,48x48}/apps/"$sample".{svg,png}; do [[ -e $found ]] && { files+=$'\t'$found; ((++many)); break; }; done
+    ((many == 5)) && break
+  done
+  printf '\t%s\n' "$files"
   for place in "${places[@]}"; do
     for theme in "$place"/*/index.theme; do
       id=${theme%/index.theme}; id=${id##*/}
@@ -27,6 +33,8 @@ list() {
         done
         [[ -n $found ]] && files+=$'\t'$found
       done
+      # Signs for menus and folders alone make no pack of apps.
+      [[ $files == *$'\t'*$'\t'* ]] || continue
       seen+="$id "
       printf '%s\t%s%s\n' "$id" "${name:-$id}" "$files"
     done
@@ -51,12 +59,14 @@ index() {
   ((${#chain[@]})) || { rm -f "$out"; echo gone; return; }
   local fresh=1
   [[ -s $out ]] || fresh=0
-  for base in "${chain[@]}"; do [[ $base/index.theme -nt $out || $base -nt $out ]] && fresh=0; done
+  for base in "${chain[@]}"; do [[ $base/index.theme -nt $out || $base -nt $out ]] && fresh=0; [[ $base == */hicolor && -n $(find "$base" -type d -newer "$out" -print -quit 2>/dev/null) ]] && fresh=0; done
   ((fresh)) && return
   mkdir -p "${out%/*}"
   for base in "${chain[@]}"; do
     printf '#%s\n' "$base"
-    find -L "$base" \( -path '*/apps/*' -o -path '*/categories/*' -o -path '*/devices/*' -o -path '*/places/*' -o -path '*/preferences/*' -o -name 'application-x-executable.*' \) \( -name '*.svg' -o -name '*.png' \) ! -name '*-symbolic*' ! -path '*/symbolic/*' 2>/dev/null
+    # Omarchy lays its own drawings over the apps' icons there, as links.
+    if [[ $base == */hicolor ]]; then find "$base" -path '*/apps/*' \( -name '*.svg' -o -name '*.png' \) ! -name '*-symbolic*' ! -lname '*/omarchy/current/icons/*'; find /usr/share/pixmaps -maxdepth 1 \( -name '*.svg' -o -name '*.png' \) 2>/dev/null
+    else find -L "$base" \( -path '*/apps/*' -o -path '*/categories/*' -o -path '*/devices/*' -o -path '*/places/*' -o -path '*/preferences/*' -o -name 'application-x-executable.*' \) \( -name '*.svg' -o -name '*.png' \) ! -name '*-symbolic*' ! -path '*/symbolic/*' 2>/dev/null; fi
   done | awk '
     /^#/ { depth++; next }
     {
@@ -65,6 +75,7 @@ index() {
       if (!(folder in rank)) {
         size = 0
         if (folder ~ /scalable/) size = 60
+        else if (folder ~ /pixmaps/) size = 400
         else if (match(folder, /\/[0-9]+(x[0-9]+)?(@[0-9]x?)?\//)) size = substr(folder, RSTART + 1) + 0
         off = size - 64; rank[folder] = depth * 10000 + (folder ~ /\/apps\// ? 0 : 1000) + (off < 0 ? -off * 2 : off) + (folder ~ /@/ ? 3 : 0)
       }
@@ -80,7 +91,7 @@ index() {
 # The path of every picture whose name has all the words in it, the shortest names first and one pack after another.
 find_() {
   local folder=$1 id files=(); shift
-  while IFS=$'\t' read -r id _; do index "$id" "$folder/$id.txt" >/dev/null; [[ -s $folder/$id.txt ]] && files+=("$folder/$id.txt"); done < <(printf 'hicolor\n'; list)
+  while IFS=$'\t' read -r id _; do index "$id" "$folder/$id.txt" >/dev/null; [[ -s $folder/$id.txt ]] && files+=("$folder/$id.txt"); done < <(printf 'hicolor\n'; list | tail -n +2)
   ((${#files[@]})) && awk -F'\t' -v words="${*,,}" '
     BEGIN { many = split(words, word, " ") }
     FNR == 1 { delete place }

@@ -47,7 +47,7 @@ Column {
     var app = entry.app ? DesktopEntries.byId(entry.app) : null
     return String(app ? app.name : entry.text || (entry.act ? strings.t("act." + entry.act) : entry.run) || strings.t("part.own")).slice(0, 40)
   }
-  function about(entry) {
+  function tells(entry) {
     if (entry.id === Items.HOME) return strings.t("part." + entry.part + ".about", "")
     var known = catalogue.filter(function(plugin) { return plugin.id === entry.id })[0]
     return known ? String(known.barWidget && known.barWidget.description || known.description || "").slice(0, 200) : ""
@@ -183,7 +183,7 @@ Column {
       topPadding: Style.space(6)
       Setting {
         title: page.entry ? page.title(page.entry) : ""
-        note: page.entry ? page.about(page.entry) : ""
+        note: page.entry ? page.tells(page.entry) : ""
         Row {
           spacing: Style.space(8)
           readonly property string about: page.entry && page.entry.id === Items.HOME ? Items.PARTS[page.entry.part] || "" : ""

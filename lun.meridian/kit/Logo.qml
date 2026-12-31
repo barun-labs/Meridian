@@ -14,7 +14,7 @@ Item {
   property color ink: "white"
   property real size: Style.space(17)
   readonly property color drawn: tone === "accent" ? Meridian.accent : tone === "light" ? Meridian.lamp : ink
-  readonly property var signs: ({ omarchy: ["\ue900", "omarchy"], arch: ["\uf303", ""], hyprland: ["\uf359", ""] })
+  readonly property var signs: ({ omarchy: ["\ue900", "omarchy"], arch: ["\uf303", ""], hyprland: ["\uf359", ""], sign: [Prefs.logoSign, ""] })
   // A picture that cannot be shown, or letters not yet typed, leave the sun.
   readonly property string shown: kind === "picture" && (!file || picture.status === Image.Error) || kind === "letters" && !letters.trim() ? "sun" : kind
   implicitWidth: shown === "letters" ? Math.ceil(word.implicitWidth) : shown === "picture" ? picture.width : size
@@ -49,6 +49,8 @@ Item {
     text: visible ? root.signs[root.shown][0] : ""
     fontFamily: visible && root.signs[root.shown][1] || Style.font.resolvedFamily
     color: root.drawn
+    plain: true
+    set: "Material"
   }
 
   Label {

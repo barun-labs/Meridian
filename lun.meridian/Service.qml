@@ -64,6 +64,8 @@ Scope {
     function toggle(): void { Meridian.toggle(root.doors[target]) }
     function open(): void { Meridian.open(root.doors[target]) }
     function close(): void { Meridian.close(root.doors[target]) }
+    // A page of it: `omarchy-shell meridian.settings page icons`.
+    function page(name: string): void { Meridian.openAt(root.doors[target], name) }
   }
   Door { target: "meridian" }
   Door { target: "meridian.pulse" }

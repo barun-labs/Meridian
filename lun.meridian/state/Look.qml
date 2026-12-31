@@ -35,13 +35,15 @@ Singleton {
   function ink(family, glyph) {
     var known = inks[family] || (inks[family] = {})
     if (known[glyph]) return known[glyph]
-    var ruler = family === Style.font.resolvedFamily ? iconFont : otherFont
-    if (ruler === otherFont && otherFont.font.family !== family) otherFont.font.family = family
+    var ruler = rulers[family] || (rulers[family] = meter.createObject(root, { family: family }))
     var box = ruler.tightBoundingRect(glyph)
+    // Qt takes every box down to the baseline, which leaves a minus too high. The outline knows.
+    if (box.y + box.height === 0) { var path = outline.createObject(root, { text: glyph, font: ruler.font }); box.height = path.height; path.destroy() }
     return known[glyph] = { x: (box.x + box.width / 2) / 400, y: (box.y + box.height / 2) / 400, most: Math.max(box.width, box.height) / 400 }
   }
-  FontMetrics { id: iconFont; font { family: Style.font.resolvedFamily; pixelSize: 400 } }
-  FontMetrics { id: otherFont; font.pixelSize: 400 }
+  property var rulers: ({})
+  Component { id: outline; PathText {} }
+  Component { id: meter; FontMetrics { required property string family; font { family: family; pixelSize: 400 } } }
 
   // ---- the panels' glass and outline. A light one needs a little more of both.
   readonly property real pane: Math.min(1, Prefs.glass / 100 + (Meridian.light && Prefs.glass < 100 ? 0.04 : 0))

@@ -20,7 +20,7 @@ Item {
   readonly property int inset: Style.space(28)
   readonly property bool searching: search.text.trim() !== ""
   implicitWidth: Style.space(940)
-  implicitHeight: Style.space(690)
+  implicitHeight: Style.space(738)
 
   function shown() {
     search.text = ""
@@ -101,7 +101,7 @@ Item {
             required property var modelData
             required property int index
             width: parent.width
-            Label { x: Style.space(12); height: Style.space(family.index ? 27 : 20); verticalAlignment: Text.AlignBottom; bottomPadding: Style.space(3); text: view.strings.t("pages." + family.modelData[0]); opacity: Meridian.faint; font { pixelSize: Style.font.caption; weight: Font.DemiBold } }
+            Label { x: Style.space(12); height: Style.space(family.index ? 25 : 19); verticalAlignment: Text.AlignBottom; bottomPadding: Style.space(3); text: view.strings.t("pages." + family.modelData[0]); opacity: Meridian.faint; font { pixelSize: Style.font.caption; weight: Font.DemiBold } }
             Repeater {
               model: family.modelData[1]
               Press {
@@ -109,7 +109,7 @@ Item {
                 required property string modelData
                 readonly property bool on: view.page === modelData && !view.searching
                 width: names.width
-                height: Style.space(29)
+                height: Style.space(27)
                 onPressed: view.turn(modelData)
                 Rectangle { anchors.fill: parent; radius: Style.space(9); color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on ? 0.20 : tab.held ? 0.07 : 0 }
                 Icon { x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; size: Style.space(15); text: Icons[Pages.SIGNS[tab.modelData]]; color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on || pictured ? 1 : 0.7 }
@@ -135,7 +135,7 @@ Item {
           onPressed: { view.host.close(); modelData[0] === "omarchy" ? Meridian.menu("setup") : Meridian.act(modelData[0]) }
           Rectangle { anchors.fill: parent; radius: Style.space(11); color: Commons.Color.popups.text; opacity: foot.held ? 0.13 : 0.06 }
           Icon { anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(9); size: Style.space(16); text: foot.modelData[1]; opacity: 0.85 }
-          Label { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Style.space(7) } width: Math.min(implicitWidth, parent.width - Style.space(6)); elide: Text.ElideRight; text: view.strings.t("settings." + foot.modelData[0]); opacity: Meridian.soft; font.pixelSize: Style.font.caption }
+          Label { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Style.space(7) } width: Math.min(implicitWidth, parent.width - Style.space(2)); elide: Text.ElideRight; text: view.strings.t("settings." + foot.modelData[0]); opacity: Meridian.soft; font.pixelSize: Style.font.caption }
         }
       }
     }

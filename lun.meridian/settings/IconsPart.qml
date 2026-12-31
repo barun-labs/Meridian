@@ -16,6 +16,9 @@ Column {
   required property bool active
   property var packs: []         // { id, name, files } of those on this machine
   readonly property int across: Math.floor((width - Style.space(30)) / 4)
+  property var drawn: []         // the sets Omarchy draws, by name
+  property string drawnNow: ""
+  Process { running: true; command: ["bash", "-c", "omarchy-icons-current; omarchy-icons-list"]; stdout: StdioCollector { onStreamFinished: { var names = text.split("\n").filter(Boolean); page.drawnNow = names[0] || ""; page.drawn = names.slice(1) } } }
   readonly property var signs: [Icons.wifi[4], Icons.volume[2], Icons.cog, Icons.calendar, Icons.battery[9]]
   // Packs of Omarchy's own package sources, for a pack more.
   readonly property var shelf: [
@@ -41,7 +44,7 @@ Column {
     Repeater {
       model: Look.sets
       Card {
-        id: set
+        id: sample
         required property string modelData
         readonly property bool named: modelData !== "Material" && modelData !== "Colour"
         width: page.across
@@ -49,11 +52,11 @@ Column {
         title: page.strings.t("signs." + modelData, modelData)
         on: Prefs.signs === modelData
         onPressed: Prefs.put("signs", modelData)
-        FontLoader { id: face; source: set.named ? Look.fileOf(set.modelData) : "" }
+        FontLoader { id: face; source: sample.named ? Look.fileOf(sample.modelData) : "" }
         Row {
           anchors { centerIn: parent; verticalCenterOffset: Style.space(5) }
           spacing: Style.space(9)
-          Repeater { model: page.signs; Icon { required property string modelData; text: modelData; set: set.modelData; size: Style.space(18); visible: !set.named || face.status === FontLoader.Ready } }
+          Repeater { model: page.signs; Icon { required property string modelData; text: modelData; set: sample.modelData; size: Style.space(18); visible: !sample.named || face.status === FontLoader.Ready } }
         }
       }
     }
@@ -65,15 +68,15 @@ Column {
     columns: 4
     spacing: Style.space(10)
     Repeater {
-      model: ScriptModel { values: [{ id: "", name: page.strings.t("icons.pack.omarchy"), files: [] }].concat(page.packs); objectProp: "id" }
+      model: ScriptModel { values: page.packs.slice(0, 1).concat([{ id: "omarchy", name: "Omarchy", files: [] }], page.packs.slice(1)); objectProp: "id" }
       Card {
         id: pack
         required property var modelData
-        readonly property var pictures: modelData.id ? modelData.files.map(function(file) { return Util.fileUrl(file) })
-          : ["firefox", "org.gnome.Nautilus", "Alacritty", "spotify"].map(function(name) { return Meridian.library ? Meridian.library.iconSource([name]) : "" }).filter(function(source, at, all) { return source && source !== Packs.blank && all.indexOf(source) === at })
+        readonly property var pictures: modelData.id !== "omarchy" ? modelData.files.map(function(file) { return Util.fileUrl(file) })
+          : ["firefox", "chromium", "Alacritty", "spotify", "btop", "nvim"].map(function(name) { return Meridian.library ? Meridian.library.iconSource([name]) : "" }).filter(function(source, at, all) { return source && source !== Packs.blank && all.indexOf(source) === at })
         width: page.across
         tall: Style.space(86)
-        title: modelData.name
+        title: modelData.id ? modelData.name : page.strings.t("icons.pack.own")
         on: Prefs.iconPack === modelData.id
         onPressed: Prefs.put("iconPack", modelData.id)
         Row {
@@ -83,6 +86,12 @@ Column {
         }
       }
     }
+  }
+  Setting {
+    visible: page.drawn.length > 1
+    title: page.strings.t("icons.drawn")
+    note: page.strings.t("icons.drawn.note")
+    Choice { options: page.drawn.map(function(name) { return [name, name] }); value: page.drawnNow; onChosen: function(name) { page.drawnNow = name; Quickshell.execDetached(["omarchy-icons-set", name]) } }
   }
   Setting {
     visible: page.missing.length > 0

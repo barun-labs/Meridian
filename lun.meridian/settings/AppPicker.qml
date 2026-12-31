@@ -15,7 +15,7 @@ Column {
   signal chosen(string id)
   spacing: Style.space(8)
   readonly property int across: 7
-  readonly property var hits: { var typed = field.text.trim(), library = Meridian.library; return !library ? [] : !typed && first.length ? first : library.sortedEntries(typed).slice(0, most) }
+  readonly property var hits: { var typed = field.text.trim(), library = Meridian.library; return !library ? [] : !typed && first.length ? first : library.sortedEntries(typed).slice(0, most).map(function(row) { return row.entry }) }
   function clear() { field.clear() }
   Field { id: field; width: parent.width; icon: Icons.search; hint: root.strings.t("apps.find"); onAccepted: { if (root.hits.length) root.chosen(root.hits[0].id); Meridian.rest() } onDone: Meridian.rest(); onEscaped: Meridian.rest() }
   Grid {

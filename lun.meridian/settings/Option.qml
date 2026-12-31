@@ -21,6 +21,7 @@ Setting {
   readonly property var options: (shape.of || shape.pick || []).map(function(option) { return [option, root.said(option)] })
   function said(option) {
     if (name === "dateStyle") return Meridian.now.toLocaleString(Meridian.locale, option)
+    if (shape.of === Model.ACTS) return strings.t("act." + option)
     return strings.t("opt." + name + "." + option, strings.t("opt." + option, String(option)))
   }
   function figure(value) { var number = Commons.I18n.formatNumber(value); return shape.unit ? strings.t("unit." + shape.unit).arg(number) : value > 0 && shape.from < 0 ? "+" + number : value === 0 && strings.t("opt." + name + ".0", "") ? strings.t("opt." + name + ".0") : number }
@@ -32,7 +33,7 @@ Setting {
   enabled: visible
   changed: Prefs.changed(name)
   onReset: Prefs.reset([name])
-  wide: kind === "order" || kind === "choice" && options.reduce(function(sum, option) { return sum + option[1].length + 5 }, 0) > 46
+  wide: kind === "order" || kind === "choice" && options.reduce(function(sum, option) { return sum + option[1].length + 3.2 }, title.length * 0.9) > 78
 
   Loader {
     // Where it lies below, the chips take the whole width and break into lines.

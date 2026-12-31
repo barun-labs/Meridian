@@ -24,6 +24,7 @@ Press {
     anchors.centerIn: parent
     text: root.icon
     size: root.iconSize
+    plain: root.on
     color: root.on ? Meridian.accentInk : Commons.Color.popups.text
     scale: root.down ? 0.9 : 1
     opacity: root.enabled ? 1 : 0.35

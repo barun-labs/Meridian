@@ -17,7 +17,8 @@ var ACTS = ["launcher", "menu", "day", "load", "controls", "settings", "theme", 
 // `of` a list; a whole number `from` and `to`, by `step`; a `colour`; a text no longer than
 // `long`; some of the names in `pick`, in any order; or what `check` lets through. A plain
 // true or false needs none. `when` says for which other choices it matters, `unit` what a
-// number counts, and `keep` that it is no matter of looks: a look leaves it alone.
+// number counts. `keep` is no matter of looks, and `mine` one a look leaves alone unless it
+// names it, as those that were saved here do.
 var SHAPE = {
   // ---- colours and glass
   accent: { on: "look/colour", start: "theme", colour: true },
@@ -36,24 +37,26 @@ var SHAPE = {
   textSize: { on: "text/size", start: 0, from: -3, to: 8 },
   barText: { on: "text/size", start: 0, from: -3, to: 6 },
   barWeight: { on: "text/size", start: "medium", of: ["light", "regular", "medium", "bold"] },
-  typeface: { on: "text/face", start: "Google Sans Flex", long: 80, own: true },
+  typeface: { on: "text/face", mine: true, start: "Google Sans Flex", long: 80, own: true },
 
   // ---- icons
   signs: { on: "icons/signs", start: "Material", long: 40, own: true },
   signColor: { on: "icons/signs", start: "ink", of: ["ink", "own"], when: function(v) { return v.signs !== "Colour" } },
   programLogos: { on: "icons/apps", start: true },
+  // "" is every app's own icon, in its real colours. "omarchy" is the set Omarchy draws in
+  // those of the theme, and the rest are the icon themes on this machine.
   iconPack: { on: "icons/apps", start: "", long: 80, own: true },
-  packEverywhere: { on: "icons/apps", start: false, keep: true, when: function(v) { return v.iconPack !== "" } },
+  packEverywhere: { on: "icons/apps", start: false, keep: true, when: function(v) { return v.iconPack !== "" && v.iconPack !== "omarchy" } },
   iconStyle: { on: "icons/apps", start: "own", of: ["own", "grey", "tinted", "accent"] },
   iconPlate: { on: "icons/apps", start: "none", of: ["none", "round", "square"] },
   appIcons: { on: "icons/apps", start: {}, check: appIcons, keep: true, own: true },
 
   // ---- the logo
-  logo: { on: "logo/mark", start: "sun", of: ["sun", "omarchy", "arch", "hyprland", "sign", "letters", "picture"], own: true },
-  logoSign: { on: "logo/mark", start: "\u{F0463}", long: 2, own: true },
-  logoLetters: { on: "logo/mark", start: "", long: 3, own: true },
+  logo: { on: "logo/mark", mine: true, start: "sun", of: ["sun", "omarchy", "arch", "hyprland", "sign", "letters", "picture"], own: true },
+  logoSign: { on: "logo/mark", mine: true, start: "\u{F0463}", long: 2, own: true },
+  logoLetters: { on: "logo/mark", mine: true, start: "", long: 3, own: true },
   logoPicture: { on: "logo/mark", start: "", long: 1000, keep: true, own: true },
-  logoColor: { on: "logo/mark", start: "ink", of: ["ink", "accent", "light", "own"], own: true },
+  logoColor: { on: "logo/mark", mine: true, start: "ink", of: ["ink", "accent", "light", "own"], own: true },
   logoSize: { on: "logo/use", start: 17, from: 10, to: 32, step: 1, unit: "px" },
   logoClick: { on: "logo/use", start: "launcher", of: ACTS, keep: true },
   logoRight: { on: "logo/use", start: "menu", of: ACTS, keep: true },
@@ -268,10 +271,16 @@ function styled(values) {
 // The settings with another look on: what it does not name goes back to its start.
 function dressed(values, look) {
   var next = Object.assign({}, values)
-  Object.keys(SHAPE).forEach(function(name) { if (!SHAPE[name].keep) next[name] = one(name, look[name]) })
+  Object.keys(SHAPE).forEach(function(name) { if (!SHAPE[name].keep && !(SHAPE[name].mine && look[name] === undefined)) next[name] = one(name, look[name]) })
   return next
 }
 function wears(values, look) { return same(styled(values), styled(dressed(values, look))) }
+// What there is now, as a look to keep.
+function kept(values) {
+  var out = chosen(Object.assign(clean({}), styled(values)))
+  Object.keys(SHAPE).forEach(function(name) { if (SHAPE[name].mine) out[name] = values[name] })
+  return out
+}
 
 // ---- the pages
 
@@ -351,5 +360,5 @@ function faces(list, first) {
   return first.concat(rest.sort(function(a, b) { return a.localeCompare(b) }))
 }
 
-if (typeof module !== "undefined") module.exports = { SHAPE: SHAPE, ACTS: ACTS, COLOURS: COLOURS, has: has, clean: clean, read: read, chosen: chosen, one: one, same: same, styled: styled, dressed: dressed, wears: wears,
+if (typeof module !== "undefined") module.exports = { SHAPE: SHAPE, ACTS: ACTS, COLOURS: COLOURS, has: has, clean: clean, read: read, chosen: chosen, one: one, same: same, styled: styled, dressed: dressed, wears: wears, kept: kept,
   groups: groups, matters: matters, kind: kind, find: find, flip: flip, nudge: nudge, add: add, drop: drop, shift: shift, faces: faces, cities: cities, appIcons: appIcons, looks: looks }
