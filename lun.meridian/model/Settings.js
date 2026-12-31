@@ -82,7 +82,7 @@ var SHAPE = {
   lineColor: { on: "line/line", start: "sky", of: ["sky", "accent", "ink"], when: lined },
   lineWidth: { on: "line/line", start: 2, from: 1, to: 8, step: 1, unit: "px", when: lined },
   lineGlow: { on: "line/light", start: 100, from: 0, to: 250, step: 10, unit: "%", when: lined },
-  lineAhead: { on: "line/light", start: 42, from: 0, to: 100, step: 7, unit: "%", when: lined },
+  lineAhead: { on: "line/light", start: 42, from: 0, to: 98, step: 7, unit: "%", when: lined },
   lineHours: { on: "line/marks", start: "three", of: ["none", "six", "three", "one"], when: lined },
   lineSun: { on: "line/marks", start: 100, from: 0, to: 250, step: 10, unit: "%", when: lined },
 

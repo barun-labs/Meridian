@@ -13,6 +13,14 @@ const Settings = require("./model/Settings.js")
 const Places = require("./model/Places.js")
 const Launcher = require("./model/Launcher.js")
 const Osd = require("./model/Osd.js")
+const Looks = require("./model/Looks.js")
+const Items = require("./model/Items.js")
+const Pages = require("./model/Pages.js")
+const Chords = require("./model/Chords.js")
+const Signs = require("./model/Signs.js")
+const Icons = {}; require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "model/Icons.js"), "utf8"), Icons)
+const { execFileSync } = require("node:child_process")
+const os = require("node:os")
 const Keys = require("./kit/Keys.js")
 
 const KL = 480, DUBAI = 240, LONDON = 0, NY = -300, LA = -480, KOLKATA = 330
@@ -278,7 +286,7 @@ test("whatever the settings file holds, there is a value for everything", () => 
   for (const raw of [null, [], "x", 5, { typeface: 5, textSize: "big", logo: "cat", workspacesShown: true, minimized: "yes", cities: {} }]) assert.deepEqual(Settings.clean(raw), start)
   assert.equal(start.cities.length, 5)
   const odd = Settings.clean({ textSize: 99, workspacesShown: -3, logoLetters: "abcdef", windowTitle: "off", cities: [], more: 1 })
-  assert.deepEqual([odd.textSize, odd.workspacesShown, odd.logoLetters, odd.windowTitle, odd.cities, odd.more], [4, 1, "abc", "off", [], undefined])
+  assert.deepEqual([odd.textSize, odd.workspacesShown, odd.logoLetters, odd.windowTitle, odd.cities, odd.more], [8, 0, "abc", "off", [], undefined])
   assert.deepEqual([Settings.read(""), Settings.read("{ no"), Settings.read("[1]"), Settings.read('{"logo":"arch"}')], [{}, null, null, { logo: "arch" }])
 })
 
@@ -396,6 +404,139 @@ test("requests for the pop-up", () => {
   assert.equal(ask({ message: "x".repeat(1000) })[2].length, 300)
   assert.equal(Osd.sign("\u{f0e7}"), "\u{f0e7}")                                   // a glyph of its own
   assert.equal(Osd.asked("nonsense"), null); assert.equal(Osd.asked("[]") && Osd.asked("3"), null)
+})
+
+// ---------------------------------------------------------------- the catalogue of settings
+
+const strings = () => JSON.parse(read("i18n/en.json"))
+test("each setting starts as something it can be, on a page that is there", () => {
+  const words = strings(), pages = Pages.all()
+  for (const [name, shape] of Object.entries(Settings.SHAPE)) {
+    const [page, group] = shape.on.split("/")
+    assert.ok(pages.includes(page) && group, `${name} is on ${shape.on}`)
+    assert.ok(words["set." + name], `${name} has no name`)
+    assert.deepEqual(Settings.one(name, shape.start), shape.start, `${name} cannot be what it starts as`)
+    if (shape.from !== undefined) assert.ok(shape.from <= shape.start && shape.start <= shape.to, name)
+    if (shape.step) assert.equal((shape.to - shape.from) % shape.step, 0, `${name} never reaches its end`)
+    if (shape.when) assert.equal(typeof Settings.matters(name, Settings.clean({})), "boolean")
+  }
+  for (const page of pages) { assert.ok(words["page." + page] && words["page." + page + ".about"], page); assert.ok(Icons[Pages.SIGNS[page]], `${page} has no sign`) }
+  // Every option is called something, by itself or for this one setting.
+  for (const [name, shape] of Object.entries(Settings.SHAPE)) if (name !== "dateStyle") for (const option of shape.of || shape.pick || [])
+    assert.ok(words[`opt.${name}.${option}`] || words["opt." + option] || (shape.of === Settings.ACTS && words["act." + option]) || /^(24|12)$/.test(option), `${name}: ${option}`)
+  execFileSync("node", [path.join(__dirname, "state/build.js"), "check"])                        // Prefs.qml has a property for each
+})
+
+test("a look can be worn as it is, and tints no app", () => {
+  const names = Looks.LOOKS.map(look => look.name)
+  assert.equal(new Set(names).size, names.length)
+  for (const { name, values } of Looks.LOOKS) {
+    for (const key of Object.keys(values)) { assert.ok(Settings.SHAPE[key], `${name}: ${key}`); assert.deepEqual(Settings.one(key, values[key]), values[key], `${name}: ${key}`); assert.ok(!Settings.SHAPE[key].keep, `${name} changes ${key}`) }
+    assert.equal(values.iconStyle, undefined, `${name} tints the icons`)
+    assert.ok(Settings.wears(Settings.dressed(Settings.clean({}), values), values))
+  }
+  assert.deepEqual([Settings.clean({}).iconStyle, Settings.clean({}).iconPack], ["own", ""])
+  // What is one's own stays: the typeface, the logo, the cities, the keys.
+  const mine = Settings.clean({ typeface: "Lato", logo: "arch", keyDay: "SUPER + J", cities: [], barSize: 40 }), worn = Settings.dressed(mine, Looks.LOOKS[0].values)
+  assert.deepEqual([worn.typeface, worn.logo, worn.keyDay, worn.cities, worn.barSize], ["Lato", "arch", "SUPER + J", [], Settings.SHAPE.barSize.start])
+})
+
+test("a setting is found by any word about it", () => {
+  const words = strings(), about = name => ({ title: words["set." + name], more: words["page." + Settings.SHAPE[name].on.split("/")[0]] })
+  assert.equal(Settings.find("frosted", about)[0], "frost")
+  assert.ok(Settings.find("corners", about).length >= 3)
+  assert.deepEqual([Settings.find("  ", about), Settings.find("zzz", about)], [[], []])
+})
+
+test("shortcuts of one's own", () => {
+  const rows = Settings.clean({ ownKeys: [{ chord: "SUPER + F9", run: "echo\nhi" }, { chord: "x\"; rm", app: "firefox", name: "Firefox" }, { chord: "", app: "../x" }, 5] }).ownKeys
+  assert.deepEqual(rows, [{ chord: "SUPER + F9", run: "echo hi" }, { chord: "", app: "firefox", name: "Firefox" }, { chord: "", run: "" }])
+})
+
+test("keys, as Hyprland writes them", () => {
+  const held = (...mods) => Object.fromEntries(mods.map(mod => [mod, true]))
+  assert.equal(Chords.write(0x44, 40, held("SUPER")), "SUPER + D")
+  assert.equal(Chords.write(0x01000030 + 8, 75, held()), "F9")
+  assert.equal(Chords.write(0x44, 40, held("SHIFT")), "")                                         // or no D could be typed any more
+  assert.equal(Chords.write(0x2c, 59, held("SUPER", "SHIFT")), "SUPER + SHIFT + code:59")
+  assert.deepEqual(Chords.read("SUPER + SHIFT + code:59"), ["Super", "Shift", ","])
+  assert.equal(Chords.mark("SHIFT + SUPER + d"), Chords.mark("SUPER + SHIFT + D"))
+  assert.equal(Chords.bound(65, "comma", 59), Chords.mark("SUPER + SHIFT + code:59"))
+  for (const [name, shape] of Object.entries(Settings.SHAPE)) if (shape.chord) assert.equal(Settings.one(name, shape.start), shape.start)
+  assert.equal(Settings.one("keyDay", "SUPER + D; exec"), "SUPER + D")
+})
+
+// Hyprland's half reads the same file by itself, with the starts and the limits written out.
+test("Hyprland is told the same starts and limits, and reads what the panel writes", () => {
+  let many = 0
+  for (const file of ["meridian.lua", "keys.lua"]) for (const [, name, start, from, to] of read(file).matchAll(/(?:chosen|key)\("(\w+)", ("[^"]*"|[\d.]+)(?:, (\d+), (\d+))?/g)) {
+    many++
+    const shape = Settings.SHAPE[name]
+    assert.ok(shape, name); assert.equal(JSON.parse(start), shape.start, name)
+    if (from !== undefined) assert.deepEqual([+from, +to], [shape.from, shape.to], name)
+  }
+  assert.equal(many, Object.keys(Settings.SHAPE).filter(name => /^(win|key)[A-Z]/.test(name)).length)
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "meridian-")), ask = (json, code) => {
+    fs.mkdirSync(home + "/.config/omarchy", { recursive: true }); fs.writeFileSync(home + "/.config/omarchy/meridian.json", json)
+    return execFileSync("lua", ["-e", `local chosen = dofile("${path.join(__dirname, "chosen.lua")}") ${code}`], { env: { ...process.env, HOME: home }, encoding: "utf8" }).trim()
+  }
+  const file = JSON.stringify({ winCorners: 99, winMotion: "quick", keyDay: "", winDim: "x", ownKeys: [{ chord: "SUPER + F9", run: 'echo "a\\b" [1, {2}]' }], cities: [{ lat: -3.5, lon: 1e2 }], frost: true }, null, 2)
+  assert.equal(ask(file, 'print(chosen("winCorners", 12, 0, 30), chosen("winMotion", "omarchy"))'), "30\tquick\ttrue")
+  assert.equal(ask(file, 'print(chosen("winDim", 8, 0, 50))'), "8\tfalse")
+  assert.equal(ask(file, 'print("[" .. chosen("keyDay", "SUPER + D") .. "]")'), "[]")
+  assert.equal(ask(file, 'print(chosen("ownKeys", {})[1].run)'), 'echo "a\\b" [1, {2}]')
+  for (const broken of ["", "{", "[1", '{"a"', "nonsense"]) assert.equal(ask(broken, 'print(chosen("winCorners", 12, 0, 30))'), "12\tfalse")
+  fs.rmSync(home, { recursive: true })
+})
+
+test("what stands in the bar can be moved, added and taken out", () => {
+  const layout = Items.read(JSON.stringify({ bar: { layout: { left: [{ part: "mark", id: "lun.meridian" }, "omarchy.menu"], center: [{ id: "a" }], right: [{ id: "b" }, { id: "omarchy.tray" }], tray: [{ id: "c" }] } } }))
+  const ids = (at, section) => at[section].map(entry => entry.id).join(" ")
+  assert.equal(Items.read("{"), null); assert.equal(Items.read("{}"), null)
+  assert.deepEqual(layout.left[1], { id: "omarchy.menu" }); assert.deepEqual(layout.centerBegin, [])
+  assert.equal(ids(Items.move(layout, "left", 0, "left", 2), "left"), "omarchy.menu lun.meridian")
+  assert.equal(Items.move(layout, "left", 0, "left", 1), layout)                                  // to where it is
+  assert.equal(ids(Items.move(layout, "center", 0, "right", 1), "right"), "b a omarchy.tray")
+  assert.equal(Items.move(layout, "right", 1, "tray", 0), layout)                                 // the drawer into itself
+  const over = Items.carry(layout, "left", 1, 1)
+  assert.deepEqual([over.section, over.at, ids(over.layout, "centerBegin")], ["centerBegin", 0, "omarchy.menu"])
+  assert.deepEqual(Items.carry(layout, "left", 0, -1), { layout, section: "left", at: 0 })
+  assert.equal(ids(Items.without(layout, "right", 0), "right"), "omarchy.tray")
+  assert.deepEqual(Items.change(layout, "center", 0, { width: 10, note: "" }).center[0], { id: "a", width: 10 })
+  // The same entry reads the same, whatever order the file has its keys in.
+  assert.equal(JSON.stringify(Items.add(layout, "tray", { run: "x", id: "lun.meridian", part: "own" }).tray[1]), '{"id":"lun.meridian","part":"own","run":"x"}')
+  const offers = Items.offers(layout, [{ id: "a", name: "A", barWidget: {} }, { id: "z", name: "Z", barWidget: { displayName: "Zed" } }, { id: "panel", name: "P" }], part => part, () => "")
+  assert.ok(!offers.some(offer => offer.part === "mark" || offer.id === "a" || offer.id === "panel")); assert.ok(offers.some(offer => offer.part === "own") && offers.at(-1).name === "Zed")
+  assert.ok(Object.values(Items.PARTS).every(page => !page || Pages.all().includes(page)))
+})
+
+test("every sign is in every set", () => {
+  const all = Object.entries(Icons).flatMap(([name, value]) => Array.isArray(value) ? value.map((sign, at) => [`${name}.${at}`, sign]) : typeof value === "string" ? [[name, value]] : [])
+  const rows = new Set(read("signs/names.txt").split("\n").filter(line => line && line[0] !== "#").map(line => line.split(/\s+/)[0]))
+  for (const [name, sign] of all) {
+    assert.ok(rows.has(name), `${name} is not in names.txt`); assert.ok(Signs.SIGNS[sign], `${name} is not in Signs.js`)
+    if (Signs.SIGNS[sign].length) assert.ok(fs.existsSync(path.join(__dirname, "signs/colour", Signs.SIGNS[sign][0] + ".svg")), `${name} has no picture`)
+  }
+  assert.equal(rows.size, all.length)
+  for (const logo of Object.values(Signs.PROGRAMS)) assert.ok(fs.existsSync(path.join(__dirname, "signs/programs", logo + ".svg")), logo)
+  for (const [, name] of qml().map(read).join("\n").matchAll(/\bIcons\.(\w+)/g)) assert.ok(name === "js" || Icons[name], `no sign called ${name}`)
+})
+
+test("icon packs: what there is, and the best picture of each name", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "meridian-")), put = file => { fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true }); fs.writeFileSync(path.join(home, file), "<svg/>") }
+  const run = (...args) => execFileSync("bash", [path.join(__dirname, "icons/pack.sh"), ...args], { env: { ...process.env, HOME: home }, encoding: "utf8" })
+  const icons = ".local/share/icons/"
+  for (const pack of ["Test", "Test-Dark"]) for (const file of ["64x64/apps/firefox.svg", "16x16/apps/firefox.svg", "64x64/apps/org.gnome.Nautilus.svg", "48x48/apps/spotify.svg", "64x64/apps/only-sixteen.svg"]) put(`${icons}${pack}/${file}`)
+  for (const pack of ["Test", "Test-Dark"]) fs.writeFileSync(path.join(home, icons, pack, "index.theme"), "[Icon Theme]\nName=Test pack\nDirectories=64x64/apps,16x16/apps\n")
+  const list = run("list").split("\n").map(line => line.split("\t")), row = list.find(line => line[0] === "Test")
+  assert.equal(list[0][0], ""); assert.equal(row[1], "Test pack"); assert.equal(row.length, 5)
+  const file = home + "/out.txt"
+  assert.equal(run("index", "Test", file).trim(), "new"); assert.equal(run("index", "Test", file), "")   // once is enough
+  const text = fs.readFileSync(file, "utf8"), [, at] = text.match(/^firefox\t(\d+)\tsvg$/m)
+  assert.match(text, new RegExp(`^@${at}\t.*/Test/64x64/apps/$`, "m"))
+  assert.equal(run("find", home, "firefox").split("\n").filter(line => line.includes(icons + "Test")).length, 1)   // of the light and the dark twin, one
+  assert.equal(run("index", "Nowhere", file).trim(), "gone")
+  fs.rmSync(home, { recursive: true })
 })
 
 // A property or a function called what every item already has fails only when it is

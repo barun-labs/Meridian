@@ -11,7 +11,7 @@ function wrap(minute) { return ((minute % DAY) + DAY) % DAY }
 function clockText(minute, halves) {
   var m = wrap(Math.round(minute))
   var pad = function(n) { return (n < 10 ? "0" : "") + n }
-  if (halves) return (Math.floor(m / 60) % 12 || 12) + ":" + pad(m % 60) + (m < 720 ? " am" : " pm")
+  if (halves) return (Math.floor(m / 60) % 12 || 12) + ":" + pad(m % 60) + (m < 720 ? " AM" : " PM")
   return pad(Math.floor(m / 60)) + ":" + pad(m % 60)
 }
 
