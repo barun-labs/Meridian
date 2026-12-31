@@ -126,7 +126,7 @@ Singleton {
   // On a page of its own, which the control centre has.
   property string page: ""
   property string spot: ""      // the setting to point out there
-  function openAt(part, page, spot) { root.page = page || ""; root.spot = spot || ""; open(part) }
+  function openAt(part, page, spot) { root.spot = spot || ""; root.page = page || ""; open(part) }
   function close(part) { places.forEach(function(place) { if (place.part === part) place.close() }) }
   // Tab goes round these three. The bar's own way of switching mixes up two
   // widgets of one plugin in the same section.

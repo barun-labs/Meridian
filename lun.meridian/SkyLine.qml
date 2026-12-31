@@ -59,10 +59,10 @@ PanelWindow {
   readonly property var grounds: islands && !pieces.some(function(piece) { return piece.y > piece.x }) ? [whole] : pieces
 
   // The bar's own margins at its ends grow with the ground's.
-  Binding { target: root.upright || !root.sections.left ? null : root.sections.left.anchors; property: "leftMargin"; value: Look.inset + root.pad; when: Look.apart }
-  Binding { target: root.upright || !root.sections.right ? null : root.sections.right.anchors; property: "rightMargin"; value: Look.inset + root.pad; when: Look.apart }
-  Binding { target: root.upright && root.sections.left ? root.sections.left.anchors : null; property: "topMargin"; value: Look.inset + root.pad; when: Look.apart }
-  Binding { target: root.upright && root.sections.right ? root.sections.right.anchors : null; property: "bottomMargin"; value: Look.inset + root.pad; when: Look.apart }
+  Binding { target: root.upright || !root.sections.left ? null : root.sections.left.anchors || null; property: "leftMargin"; value: Look.inset + root.pad; when: Look.apart }
+  Binding { target: root.upright || !root.sections.right ? null : root.sections.right.anchors || null; property: "rightMargin"; value: Look.inset + root.pad; when: Look.apart }
+  Binding { target: root.upright && root.sections.left ? root.sections.left.anchors || null : null; property: "topMargin"; value: Look.inset + root.pad; when: Look.apart }
+  Binding { target: root.upright && root.sections.right ? root.sections.right.anchors || null : null; property: "bottomMargin"; value: Look.inset + root.pad; when: Look.apart }
 
   readonly property bool frosted: Look.barFrost && !hidden
   component Glass: Region {
