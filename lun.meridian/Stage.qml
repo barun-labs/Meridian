@@ -19,6 +19,7 @@ Lifted {
 
   readonly property var place: Meridian.current
   readonly property bool open: !!place
+  readonly property bool instant: part === "mark" && Prefs.launcherInstant
   property string part: ""
   readonly property Item view: part && parts[part] ? parts[part].item : null
   readonly property var parts: ({ mark: launcher, clock: day, pulse: load, status: control, settings: settings })
@@ -26,6 +27,7 @@ Lifted {
   onOpenChanged: {
     settled = false
     if (open) lift(place.screenName)
+    else if (instant) lit = false
   }
   onPlaceChanged: if (place) {
     part = place.part
@@ -71,7 +73,7 @@ Lifted {
     if (place.centered) {
       // The launcher grows as it finds, so in the middle it is its field that stays there.
       var middle_ = (screenHeight - cardHeight) / 2, upper = place.part === "mark" && Prefs.launcherPlace === "middle" ? screenHeight * 0.33 : screenHeight * 0.2
-      return Qt.point(Math.round((screenWidth - cardWidth) / 2), Math.round(Math.max(gap, place.part === "mark" ? upper : Math.min(upper, middle_))))
+      return Qt.point(Math.round((screenWidth - cardWidth) / 2), Math.round(Math.max(gap, place.part === "mark" ? Math.min(upper, screenHeight - cardHeight - gap) : Math.min(upper, middle_))))
     }
     var middle = place.mapToItem(null, place.width / 2, place.height / 2)
     var x = edge === "left" ? thickness + gap : edge === "right" ? screenWidth - thickness - gap - cardWidth : middle.x - cardWidth / 2
@@ -112,6 +114,7 @@ Lifted {
     readonly property int by: stage.shade
     property real shown: stage.open ? 1 : 0
     Behavior on shown {
+      enabled: !stage.instant
       NumberAnimation {
         id: arriving
         duration: Look.time(stage.open ? 100 : 60)
@@ -148,7 +151,7 @@ Lifted {
       clip: true
       radius: Meridian.radius
       // An open card grows to what it is given; a new one starts at its size.
-      Behavior on height { enabled: stage.settled; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+      Behavior on height { enabled: stage.settled && !stage.instant; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
       color: Look.card
       border { width: 1; color: Look.rim }
 
@@ -176,6 +179,7 @@ Lifted {
       QtObject {
         id: caller
         readonly property alias strings: words
+        readonly property int availableHeight: Math.min(Style.space(780), stage.screenHeight - stage.gap * 2 - stage.thickness)
         readonly property string edge: stage.edge
         function close() { if (stage.place) stage.place.close() }
         function switchPanel(direction) { if (stage.place) Meridian.next(stage.place, direction) }

@@ -18,6 +18,7 @@ Column {
   required property bool active
   property var layout: null
   property var past: []
+  property var future: []
   property string section: ""      // of the one picked, whose settings are shown below
   property int at: -1
   readonly property var entry: layout && section && layout[section][at] || null
@@ -27,15 +28,17 @@ Column {
 
   // ---- the file
   FileView { id: file; path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: page.take() }
-  function take() { var next = Items.read(file.text()); if (next && !save.running && !writer.running && !Model.same(next, layout)) { layout = next; section = ""; at = -1 } }
+  function take() { var next = Items.read(file.text()); if (next && !save.running && !writer.running && !Model.same(next, layout)) { past = []; future = []; layout = next; section = ""; at = -1 } }
   Timer { id: save; interval: 500; onTriggered: { writer.command = ["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(page.layout)]; writer.running = true } }
   Process { id: writer; onExited: file.reload() }
   onActiveChanged: if (!active && save.running) { save.stop(); save.triggered() }
   Component.onDestruction: if (save.running) { save.stop(); Quickshell.execDetached(["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(layout)]) }
   Process { running: true; command: ["omarchy-plugin-catalog"]; stdout: StdioCollector { onStreamFinished: { try { page.catalogue = JSON.parse(text) } catch (error) {} } } }
 
-  function become(next) { if (Model.same(next, layout)) return; past = past.slice(-39).concat([layout]); layout = next; save.restart() }
-  function undo() { if (!past.length) return; layout = past[past.length - 1]; past = past.slice(0, -1); section = ""; at = -1; save.restart() }
+  function become(next) { if (Model.same(next, layout)) return; past = past.slice(-39).concat([layout]); future = []; layout = next; save.restart() }
+  function recall(next) { layout = next; section = ""; at = -1; adding = ""; save.restart() }
+  function undo() { if (!past.length) return; future = future.concat([layout]); recall(past[past.length - 1]); past = past.slice(0, -1) }
+  function redo() { if (!future.length) return; past = past.concat([layout]); recall(future[future.length - 1]); future = future.slice(0, -1) }
   function set(some) { if (entry) become(Items.change(layout, section, at, some)) }
   function pick(name, index) { adding = ""; section = name; at = index }
   function remove(name, index) { section = ""; at = -1; become(Items.without(layout, name, index)) }

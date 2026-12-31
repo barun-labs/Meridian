@@ -21,7 +21,17 @@ Object.keys(S).filter(n => !S[n].own && !S[n].check && !["chord", "text"].includ
   const keys = kind === "slider" || kind === "stepper" ? ["key " + (top ? "Left" : "Right")] : kind === "colour" || ["logoClick", "dateStyle"].includes(n) ? ["key Right", "sleep 40", "key Return"] : ["key Return"]   // in a row of chips the first is the chosen one
   console.log([n, S[n].on.split("/")[0], pre ? JSON.stringify(pre) : "never", seen[kind] <= 2 ? "undo" : "-", ...keys].join("\t"))
 })' "$1" "$part") || exit 1
-value() { ./lab sh "sleep 0.4; jq -c '.$1' ~/.config/omarchy/meridian.json"; }
+# The save timer is 350 ms, but a font or scale change can spend another
+# frame or two laying out the shell first. Wait for the specific edit.
+value() {
+  local got
+  for _ in {1..3}; do
+    got=$(./lab sh "sleep 0.4; jq -c '.$1' ~/.config/omarchy/meridian.json")
+    if [[ $2 == undo ]]; then [[ $got == "$was" ]] && break
+    else [[ $got != "$was" && $got != null ]] && break; fi
+  done
+  echo "$got"
+}
 while IFS=$'\t' read -r name page pre undo a b c; do
   ((n++)); [[ $pre == never ]] && { echo "FAIL  $name can never be seen"; ((wrong++)); continue; }
   ./lab sh "printf '%s' '$pre' >~/.config/omarchy/meridian.json; sleep 0.12; omarchy-shell meridian.settings page $page/$name" >/dev/null
@@ -30,7 +40,8 @@ while IFS=$'\t' read -r name page pre undo a b c; do
   got=$(value "$name")
   [[ $got != "$was" && $got != null ]] || { echo "FAIL  $name: still $got"; ((wrong++)); continue; }
   [[ $undo == undo ]] || continue
-  ./lab hand 'key ctrl+z' >/dev/null; got=$(value "$name"); [[ $got == "$was" ]] || { echo "FAIL  $name: Ctrl+Z left $got, it was $was"; ((wrong++)); }
+  ./lab hand 'key ctrl+z' >/dev/null; got=$(value "$name" undo); [[ $got == "$was" ]] || { echo "FAIL  $name: Ctrl+Z left $got, it was $was"; ((wrong++)); }
 done <<<"$plan"
 echo "settings $part: $n tried, $wrong wrong"
 ./lab log 8 | grep -v 'volumeSink\|audio/Panel.qml:134'
+(( wrong == 0 ))

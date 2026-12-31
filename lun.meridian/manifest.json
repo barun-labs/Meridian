@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "lun.meridian",
   "name": "Meridian",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "author": "lun",
-  "description": "A desktop that lives by the sun: a sky line under the bar, the day across time zones, a control centre, a launcher, icon packs, looks, and a settings panel for every part of it",
+  "description": "A desktop that lives by the sun, with a sky studio, world clocks, a control centre, a launcher with pins, mix-and-match looks and 156 settings",
   "kinds": [
     "service",
     "bar-widget",

@@ -86,7 +86,10 @@ function note(used, id, now) {
 
 // Every word typed has to be found; whole starts count most.
 function match(text, query) {
-  var words = String(query).toLowerCase().split(/\s+/).filter(Boolean), hay = String(text || "").toLowerCase(), score = 0
+  return scoreWords(String(text || "").toLowerCase(), String(query).toLowerCase().split(/\s+/).filter(Boolean))
+}
+function scoreWords(hay, words) {
+  var score = 0
   for (var i = 0; i < words.length; i++) {
     var at = hay.indexOf(words[i])
     if (at < 0) return 0
@@ -121,33 +124,78 @@ function entries(text, userText, more) {
 // What cannot be taken back is asked for twice.
 function final(id) { return /^system\.(shutdown|reboot|firmware|logout|hibernate)$/.test(id) }
 
-// ---- one list out of everything, best first. `apps` come scored by Omarchy's own
-// search, 0 to 10000: from 7000 for a name, less for a word in what the app says
-// of itself, which is a weak reason ("load" is in every download manager).
-// Each result is { kind, key, title, note, icon, glyph, score }.
-// `also` says whether sums are worked out and the web is offered, which comes last.
-function results(query, apps, windows, menu, used, now, limit, also) {
-  var text = String(query).trim(), found = [], sum = also && !also.sums ? null : calculate(text)
+// Prepare menu and settings text once per catalogue or language change.
+function prepare(menu) {
+  return menu.map(function(row) {
+    return { row: row, label: row.label.toLowerCase(), words: (row.words || "").toLowerCase(),
+      full: (row.path + " " + row.label).toLowerCase(), depth: row.kind || !row.path ? 0 : row.path.split("\u203a").length }
+  })
+}
+
+// Apps are scored by Omarchy, up to 10000. A name scores at least 7000.
+// These results stay valid while a window's title changes under the launcher.
+function candidates(text, apps, index, used, now, sums) {
   if (!text) return []
+  var found = [], sum = sums ? calculate(text) : null
   if (sum !== null) found.push({ kind: "sum", key: String(sum), title: String(sum), note: text, icon: "", glyph: "", score: 100 })
   apps.forEach(function(app) { found.push({ kind: "app", key: app.id, title: app.name, note: app.note, icon: app.icon, glyph: "", score: app.score / 1000 - (app.score < 7000 ? 1.8 : 0) + 1.5 * habit(used, app.id, now) }) })
-  if (text.length > 1) windows.forEach(function(window) {
-    var how = Math.max(match(window.app, text), match(window.title, text) * 0.9)
-    if (how) found.push({ kind: "window", key: window.address, title: window.title || window.app, note: window.app, icon: window.icon, glyph: window.glyph || "", space: window.space, score: 5 + how })
-  })
-  if (text.length > 1) menu.forEach(function(row) {
-    var typed = text.toLowerCase(), label = row.label.toLowerCase(), depth = row.kind || !row.path ? 0 : row.path.split("\u203a").length
-    // One of the upper rows, called by its name, comes before an app that only has
-    // the word somewhere in its name.
+  var typed = text.toLowerCase(), words = typed.split(/\s+/)
+  if (text.length > 1) index.forEach(function(item) {
+    var row = item.row, label = item.label, depth = item.depth
     var named = depth > 1 || row.deep ? 0 : label === typed || (row.also || []).indexOf(typed) >= 0 ? 8.6 : depth === 0 && label.indexOf(typed) === 0 || (row.names || []).indexOf(typed) >= 0 ? 8.4 : 0
-    var how = Math.max(match(row.label, text), match(row.words, text) * 0.95, match(row.path + " " + row.label, text) * 0.6)
+    var how = Math.max(scoreWords(label, words), scoreWords(item.words, words) * 0.95, scoreWords(item.full, words) * 0.6)
     if (!named && !how) return
     found.push({ kind: row.kind || "menu", key: row.id, title: row.label, note: row.path, icon: "", glyph: row.glyph, needs: row.needs, unless: row.unless, score: (named || (row.deep ? 2.2 : row.kind ? 3.6 : 2.6) + how) - depth * 0.05 - (/^remove\./.test(row.id) ? 1.2 : 0) })
   })
-  found.sort(function(a, b) { return b.score - a.score || a.title.length - b.title.length || a.title.localeCompare(b.title) })
-  // It keeps a line of its own under a few that were found, and is the answer when nothing was.
-  if (also && also.web && text.length > 1) found.splice(Math.min(found.length, 5), 0, { kind: "web", key: text, title: text, note: "", icon: "", glyph: "", score: 0 })
+  return found
+}
+
+var SOURCES = { app: "apps", window: "windows", sum: "sums", panel: "panels", menu: "menu", web: "web" }
+function ranked(text, candidates, windows, limit, web, order) {
+  var found = candidates.slice(), words = text.toLowerCase().split(/\s+/)
+  if (text.length > 1) windows.forEach(function(window) {
+    var how = Math.max(scoreWords(window.app.toLowerCase(), words), scoreWords(window.title.toLowerCase(), words) * 0.9)
+    if (how) found.push({ kind: "window", key: window.address, title: window.title || window.app, note: window.app, icon: window.icon, glyph: window.glyph || "", space: window.space, score: 5 + how })
+  })
+  var search = web && text.length > 1 ? { kind: "web", key: text, title: text, note: "", icon: "", glyph: "", score: 0 } : null
+  if (order && search) found.push(search)
+  found.sort(function(a, b) {
+    var group = order ? order.indexOf(SOURCES[a.kind]) - order.indexOf(SOURCES[b.kind]) : 0
+    return group || b.score - a.score || a.title.length - b.title.length || a.title.localeCompare(b.title) || a.key.localeCompare(b.key)
+  })
+  if (!order && search) found.splice(5, 0, search)
   return found.slice(0, limit)
 }
 
-if (typeof module !== "undefined") module.exports = { calculate: calculate, habit: habit, note: note, match: match, entries: entries, final: final, results: results }
+function results(query, apps, windows, menu, used, now, limit, also) {
+  var text = String(query).trim()
+  return ranked(text, candidates(text, apps, prepare(menu), used, now, !also || also.sums), windows, limit, also && also.web)
+}
+
+// Keep an explicit selection by identity through title changes, app discovery
+// and menu checks. If it disappears, keep the nearest available position.
+function position(rows, selected, index, first, lines) {
+  var found = selected ? rows.findIndex(function(row) { return row.kind === selected.kind && row.key === selected.key }) : -1
+  var at = found >= 0 ? found : Math.max(0, Math.min(index, rows.length - 1))
+  return { index: at, first: Math.max(0, at - lines + 1, Math.min(first, at, rows.length - lines)) }
+}
+
+// The catalogue arrives in name order. Only rank the small set of apps with
+// usage or a running window, then fill any empty cells from the catalogue.
+function grid(catalogue, pins, fill, used, running, now, limit) {
+  var first = [], ranked = [], rest = []
+  catalogue.forEach(function(app, at) {
+    var pin = pins.indexOf(app.id)
+    if (pin >= 0) { first[pin] = app; return }
+    if (fill === "pinned") return
+    var score = fill === "frequent" ? habit(used, app.id, now) : fill === "recents" && used[app.id] ? used[app.id][1] : 0
+    var open = fill === "frequent" && running.indexOf(app.id) >= 0
+    if (score || open) ranked.push({ app: app, score: score, open: open, at: at })
+    else if (rest.length < limit) rest.push(app)
+  })
+  ranked.sort(function(a, b) { return b.score - a.score || b.open - a.open || a.at - b.at })
+  return first.filter(Boolean).concat(ranked.map(function(row) { return row.app }), rest).slice(0, limit)
+}
+
+if (typeof module !== "undefined") module.exports = { calculate: calculate, habit: habit, note: note, match: match, entries: entries, final: final, results: results,
+  prepare: prepare, candidates: candidates, ranked: ranked, position: position, grid: grid }

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../model/Settings.js" as Model
+import "../model/Looks.js" as Looks
 
 // What was chosen in the settings panel. It lives in ~/.config/omarchy/meridian.json,
 // apart from the bar's own shell.json: writing that one stops the bar for a moment.
@@ -13,8 +14,20 @@ Singleton {
   readonly property string path: Quickshell.env("HOME") + "/.config/omarchy/meridian.json"
 
   property var values: Model.clean({})
+  // Edits reuse unchanged lists. Keep their last encoding so an unrelated edit
+  // neither serialises a whole library of looks nor wakes its delegates.
+  property var encodings: ({})
+  function encoded(key) {
+    var old = encodings[key], value = values[key]
+    if (old && old.value === value) return old.text
+    var text = JSON.stringify(value)
+    encodings[key] = { value: value, text: text }
+    return text
+  }
   // <made by build.js>
   readonly property string accent: values.accent
+  readonly property string accentMode: values.accentMode
+  readonly property string nightAccent: values.nightAccent
   readonly property int hourLight: values.hourLight
   readonly property int glass: values.glass
   readonly property bool frost: values.frost
@@ -25,6 +38,15 @@ Singleton {
   readonly property bool lend: values.lend
   readonly property string motion: values.motion
   readonly property string arrival: values.arrival
+  readonly property string skyNight: values.skyNight
+  readonly property string skyDusk: values.skyDusk
+  readonly property string skyRose: values.skyRose
+  readonly property string skyGold: values.skyGold
+  readonly property string skyDay: values.skyDay
+  readonly property string landscape: values.landscape
+  readonly property int starDensity: values.starDensity
+  readonly property int sunSize: values.sunSize
+  readonly property int sunPath: values.sunPath
   readonly property int textSize: values.textSize
   readonly property int barText: values.barText
   readonly property string barWeight: values.barWeight
@@ -36,7 +58,7 @@ Singleton {
   readonly property bool packEverywhere: values.packEverywhere
   readonly property string iconStyle: values.iconStyle
   readonly property string iconPlate: values.iconPlate
-  readonly property string appIconsText: JSON.stringify(values.appIcons)
+  readonly property string appIconsText: encoded("appIcons")
   readonly property var appIcons: JSON.parse(appIconsText)
   readonly property string logo: values.logo
   readonly property string logoSign: values.logoSign
@@ -69,6 +91,8 @@ Singleton {
   readonly property int lineSun: values.lineSun
   readonly property string workspaces: values.workspaces
   readonly property string spaceNames: values.spaceNames
+  readonly property string spaceLabels: values.spaceLabels
+  readonly property string spaceActive: values.spaceActive
   readonly property string spaceMark: values.spaceMark
   readonly property int workspacesShown: values.workspacesShown
   readonly property bool spaceScroll: values.spaceScroll
@@ -87,13 +111,17 @@ Singleton {
   readonly property bool seconds: values.seconds
   readonly property int clockSize: values.clockSize
   readonly property string clockWeight: values.clockWeight
+  readonly property string clockInk: values.clockInk
   readonly property bool date: values.date
   readonly property string dateStyle: values.dateStyle
+  readonly property string dateFormat: values.dateFormat
+  readonly property string dateInk: values.dateInk
   readonly property string dateSide: values.dateSide
   readonly property bool weekNumber: values.weekNumber
   readonly property int clockCities: values.clockCities
   readonly property string clockClick: values.clockClick
   readonly property string clockRight: values.clockRight
+  readonly property string clockMiddle: values.clockMiddle
   readonly property string status: values.status
   readonly property string figures: values.figures
   readonly property int volumeStep: values.volumeStep
@@ -105,11 +133,20 @@ Singleton {
   readonly property bool songKeys: values.songKeys
   readonly property string launcherPlace: values.launcherPlace
   readonly property int launcherWidth: values.launcherWidth
+  readonly property bool launcherInstant: values.launcherInstant
   readonly property int launcherColumns: values.launcherColumns
   readonly property int launcherRows: values.launcherRows
   readonly property int launcherIcon: values.launcherIcon
   readonly property bool launcherNames: values.launcherNames
+  readonly property string launcherPinsText: encoded("launcherPins")
+  readonly property var launcherPins: JSON.parse(launcherPinsText)
+  readonly property string launcherFill: values.launcherFill
+  readonly property bool launcherHistory: values.launcherHistory
   readonly property int launcherLines: values.launcherLines
+  readonly property int launcherRowHeight: values.launcherRowHeight
+  readonly property bool launcherDetails: values.launcherDetails
+  readonly property bool launcherWrap: values.launcherWrap
+  readonly property string launcherOrder: values.launcherOrder
   readonly property string launcherFinds: values.launcherFinds
   readonly property string webSearch: values.webSearch
   readonly property string controlParts: values.controlParts
@@ -123,7 +160,7 @@ Singleton {
   readonly property bool weekNumbers: values.weekNumbers
   readonly property int workFrom: values.workFrom
   readonly property int workTo: values.workTo
-  readonly property string citiesText: JSON.stringify(values.cities)
+  readonly property string citiesText: encoded("cities")
   readonly property var cities: JSON.parse(citiesText)
   readonly property string loadParts: values.loadParts
   readonly property int loadPrograms: values.loadPrograms
@@ -144,27 +181,35 @@ Singleton {
   readonly property string keyLoad: values.keyLoad
   readonly property string keyControls: values.keyControls
   readonly property string keySettings: values.keySettings
-  readonly property string ownKeysText: JSON.stringify(values.ownKeys)
+  readonly property string ownKeysText: encoded("ownKeys")
   readonly property var ownKeys: JSON.parse(ownKeysText)
-  readonly property string looksText: JSON.stringify(values.looks)
+  readonly property string lookParts: values.lookParts
+  readonly property string looksText: encoded("looks")
   readonly property var looks: JSON.parse(looksText)
   // </made>
   // Whether anything in the bar tells what the windows are.
   readonly property bool windowsShown: workspaces === "apps" || windowTitle !== "off" || windowIcon
+  readonly property var catalogue: Looks.catalogue(looks)
 
   function put(name, value) { var next = {}; next[name] = value; change(next) }
-  function change(some) { become(Model.clean(Object.assign({}, values, some)), Object.keys(some).join()) }
+  function change(some) {
+    var names = Object.keys(some), name = names[0]
+    var group = names.length === 1 && ["slider", "stepper", "text"].indexOf(Model.kind(name)) >= 0
+    become(Model.patch(values, some), group ? name : "")
+  }
   function reset(names) { var next = {}; names.forEach(function(name) { next[name] = Model.SHAPE[name].start }); change(next) }
-  function wear(look) { become(Model.dressed(values, look), "") }
+  function wear(look) { become(Model.dressed(values, look, lookParts), "") }
   function changed(name) { return !Model.same(values[name], Model.SHAPE[name].start) }
 
   // ---- the way back. A slider dragged from one end to the other is one step.
   property var past: []
+  property var future: []
   property string touched: ""
   Timer { id: apart; interval: 900; onTriggered: root.touched = "" }
   function become(next, what) {
-    if (Model.same(next, values)) return
+    if (next === values) return
     if (!what || what !== touched) past = past.slice(-59).concat([values])
+    if (future.length) future = []
     touched = what
     apart.restart()
     values = next
@@ -172,17 +217,29 @@ Singleton {
   }
   function undo() {
     if (!past.length) return
+    future = future.concat([values])
     var last = past[past.length - 1]
     past = past.slice(0, -1)
     touched = ""
     values = last
     save.restart()
   }
+  function redo() {
+    if (!future.length) return
+    past = past.concat([values])
+    touched = ""
+    values = future[future.length - 1]
+    future = future.slice(0, -1)
+    save.restart()
+  }
 
   property string written: ""
   function take() {
     var raw = Model.read(file.text())
-    if (raw) values = Model.clean(raw)
+    if (raw) {
+      var next = Model.clean(raw)
+      if (!Model.same(values, next)) { past = []; future = []; touched = ""; values = next }
+    }
     else console.warn("Meridian: " + path + " is not valid JSON, keeping what is in use")
   }
   // Hyprland reads the file for its windows and its keys (chosen.lua), so it is told once

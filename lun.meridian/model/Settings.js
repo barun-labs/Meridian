@@ -22,6 +22,8 @@ var ACTS = ["launcher", "menu", "day", "load", "controls", "settings", "theme", 
 var SHAPE = {
   // ---- colours and glass
   accent: { on: "look/colour", start: "theme", colour: true },
+  accentMode: { on: "look/colour", start: "fixed", of: ["fixed", "solar", "hour"] },
+  nightAccent: { on: "look/colour", start: "magenta", colour: true, when: function(v) { return v.accentMode === "solar" } },
   hourLight: { on: "look/colour", start: 100, from: 0, to: 200, step: 10, unit: "%" },
   glass: { on: "look/panels", start: 80, from: 40, to: 100, step: 5, unit: "%" },
   frost: { on: "look/panels", start: true, when: function(v) { return v.glass < 100 } },
@@ -32,6 +34,17 @@ var SHAPE = {
   lend: { on: "look/panels", start: true },
   motion: { on: "look/motion", start: "normal", of: ["none", "quick", "normal", "calm"] },
   arrival: { on: "look/motion", start: "slide", of: ["slide", "grow", "fade"], when: function(v) { return v.motion !== "none" } },
+
+  // ---- the five stops used by all the sky shaders
+  skyNight: { on: "sky/colours", start: "theme", colour: true },
+  skyDusk: { on: "sky/colours", start: "theme", colour: true },
+  skyRose: { on: "sky/colours", start: "theme", colour: true },
+  skyGold: { on: "sky/colours", start: "theme", colour: true },
+  skyDay: { on: "sky/colours", start: "theme", colour: true },
+  landscape: { on: "sky/scene", start: "hills", of: ["hills", "peaks", "sea", "none"] },
+  starDensity: { on: "sky/scene", start: 100, from: 0, to: 250, step: 10, unit: "%" },
+  sunSize: { on: "sky/scene", start: 100, from: 0, to: 200, step: 10, unit: "%" },
+  sunPath: { on: "sky/scene", start: 100, from: 0, to: 100, step: 5, unit: "%" },
 
   // ---- text
   textSize: { on: "text/size", start: 0, from: -3, to: 8 },
@@ -89,6 +102,8 @@ var SHAPE = {
   // ---- workspaces and the window in use
   workspaces: { on: "spaces/spaces", start: "apps", of: ["apps", "dots", "numbers"] },
   spaceNames: { on: "spaces/spaces", start: "digits", of: ["digits", "roman", "letters", "kanji", "circles", "none"] },
+  spaceLabels: { on: "spaces/spaces", start: "", long: 129, keep: true },
+  spaceActive: { on: "spaces/spaces", start: "theme", colour: true },
   spaceMark: { on: "spaces/spaces", start: "light", of: ["light", "pill", "line", "none"] },
   workspacesShown: { on: "spaces/spaces", start: 5, from: 0, to: 10 },
   spaceScroll: { on: "spaces/spaces", start: true, keep: true },
@@ -109,13 +124,17 @@ var SHAPE = {
   seconds: { on: "clock/time", start: false },
   clockSize: { on: "clock/time", start: 0, from: -3, to: 12 },
   clockWeight: { on: "clock/time", start: "bold", of: ["light", "regular", "medium", "bold"] },
+  clockInk: { on: "clock/time", start: "theme", colour: true },
   date: { on: "clock/date", start: true },
   dateStyle: { on: "clock/date", start: "ddd d MMM", of: ["ddd d MMM", "d MMM", "dddd d MMMM", "ddd", "d.M.", "dd/MM/yyyy", "yyyy-MM-dd"], keep: true, when: function(v) { return v.date } },
+  dateFormat: { on: "clock/date", start: "", long: 48, keep: true, when: function(v) { return v.date } },
+  dateInk: { on: "clock/date", start: "theme", colour: true, when: function(v) { return v.date } },
   dateSide: { on: "clock/date", start: "before", of: ["before", "after", "below"], when: function(v) { return v.date } },
   weekNumber: { on: "clock/date", start: false, keep: true, when: function(v) { return v.date } },
   clockCities: { on: "clock/more", start: 0, from: 0, to: 4, keep: true },
   clockClick: { on: "clock/more", start: "day", of: ACTS, keep: true },
   clockRight: { on: "clock/more", start: "nothing", of: ACTS, keep: true },
+  clockMiddle: { on: "clock/more", start: "nothing", of: ACTS, keep: true },
 
   // ---- the signs and the load in the bar
   status: { on: "status/signs", start: "link bluetooth volume battery", pick: ["link", "speed", "bluetooth", "microphone", "volume", "brightness", "profile", "quiet", "night", "awake", "battery"] },
@@ -131,11 +150,19 @@ var SHAPE = {
   // ---- the launcher
   launcherPlace: { on: "launcher/card", start: "upper", of: ["upper", "middle", "logo"] },
   launcherWidth: { on: "launcher/card", start: 680, from: 480, to: 900, step: 20, unit: "px" },
+  launcherInstant: { on: "launcher/card", start: true, keep: true },
   launcherColumns: { on: "launcher/grid", start: 6, from: 3, to: 10 },
   launcherRows: { on: "launcher/grid", start: 2, from: 1, to: 5 },
   launcherIcon: { on: "launcher/grid", start: 44, from: 24, to: 80, step: 4, unit: "px" },
   launcherNames: { on: "launcher/grid", start: true },
+  launcherPins: { on: "launcher/grid", start: [], check: pins, keep: true, own: true },
+  launcherFill: { on: "launcher/grid", start: "frequent", of: ["frequent", "recents", "alphabetical", "pinned"], keep: true },
+  launcherHistory: { on: "launcher/grid", start: true, keep: true },
   launcherLines: { on: "launcher/find", start: 8, from: 4, to: 12 },
+  launcherRowHeight: { on: "launcher/find", start: 46, from: 36, to: 58, step: 2, unit: "px" },
+  launcherDetails: { on: "launcher/find", start: true },
+  launcherWrap: { on: "launcher/find", start: true, keep: true },
+  launcherOrder: { on: "launcher/find", start: "best", of: ["best", "grouped"], keep: true },
   launcherFinds: { on: "launcher/find", start: "apps windows sums panels menu web", pick: ["apps", "windows", "sums", "panels", "menu", "web"], keep: true },
   webSearch: { on: "launcher/find", start: "duckduckgo", of: ["duckduckgo", "google", "brave", "kagi", "startpage"], keep: true, when: function(v) { return has(v.launcherFinds, "web") } },
 
@@ -182,6 +209,7 @@ var SHAPE = {
 
   ownKeys: { on: "keys/own", start: [], check: ownKeys, keep: true, own: true },
 
+  lookParts: { on: "looks/parts", start: "style sky bar panels windows", pick: ["style", "sky", "bar", "panels", "windows"], nonempty: true, keep: true, own: true },
   looks: { on: "looks/own", start: [], check: looks, keep: true, own: true }
 }
 
@@ -189,6 +217,20 @@ function lined(v) { return v.line }
 function pictures(v) { return v.workspaces === "apps" }
 function calendar(v) { return has(v.dayParts, "calendar") }
 function has(list, name) { return (" " + list + " ").indexOf(" " + name + " ") >= 0 }
+
+function labels(text) {
+  return text.split(",").slice(0, 10).map(function(label) { return Array.from(label.replace(/[\x00-\x1f]/g, " ").trim()).slice(0, 12).join("") })
+}
+
+function pins(list) {
+  if (!Array.isArray(list)) return undefined
+  var out = []
+  for (var i = 0; i < list.length && out.length < 50; i++) {
+    var id = list[i]
+    if (typeof id === "string" && /^[^/\x00-\x1f]{1,200}$/.test(id) && id.trim() && out.indexOf(id) < 0) out.push(id)
+  }
+  return out
+}
 
 // ---- what a file that anyone can edit is taken to say
 
@@ -225,12 +267,15 @@ function ownKeys(list) {
 // Looks of one's own: a name, and what differs from the start.
 function looks(list) {
   if (!Array.isArray(list)) return undefined
-  var seen = {}
-  return list.filter(function(look) {
-    var name = look && typeof look.name === "string" ? look.name.trim() : ""
-    if (!name || !plain(look.values) || seen[name]) return false
-    return seen[name] = true
-  }).slice(0, 24).map(function(look) { return { name: look.name.trim().slice(0, 30), values: chosen(styled(clean(look.values))) } })
+  var seen = Object.create(null), out = []
+  for (var i = 0; i < list.length && out.length < 24; i++) {
+    var look = list[i], name = look && typeof look.name === "string" ? look.name.trim().slice(0, 30) : ""
+    if (!name || !plain(look.values) || seen[name]) continue
+    seen[name] = true
+    // Only read style fields. In particular never descend into another list of looks.
+    out.push({ name: name, values: savedStyle(look.values) })
+  }
+  return out
 }
 
 function plain(value) { return !!value && typeof value === "object" && !Array.isArray(value) }
@@ -243,8 +288,12 @@ function one(name, value) {
   if (shape.check) { var checked = shape.check(value); return checked === undefined ? shape.start : checked }
   if (shape.of) return shape.of.indexOf(value) >= 0 ? value : shape.start
   if (shape.from !== undefined) { var number = Number(value); return isFinite(number) && typeof value !== "boolean" && value !== "" ? Math.max(shape.from, Math.min(shape.to, Math.round(number))) : shape.start }
-  if (shape.pick) return typeof value === "string" ? value.split(/\s+/).filter(function(part, at, all) { return shape.pick.indexOf(part) >= 0 && all.indexOf(part) === at }).join(" ") : shape.start
-  if (shape.colour) return COLOURS.indexOf(value) >= 0 ? value : /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : shape.start
+  if (shape.pick) {
+    if (typeof value !== "string") return shape.start
+    var picked = value.split(/\s+/).filter(function(part, at, all) { return shape.pick.indexOf(part) >= 0 && all.indexOf(part) === at }).join(" ")
+    return picked || (shape.nonempty ? shape.start : "")
+  }
+  if (shape.colour) return COLOURS.indexOf(value) >= 0 ? value : typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : shape.start
   if (shape.chord) return typeof value === "string" && value.length < 60 && /^$|^((SUPER|CTRL|ALT|SHIFT) \+ )*(code:\d{1,3}|[A-Za-z0-9_]+)$/.test(value) ? value : shape.start
   if (shape.long) return typeof value === "string" ? value.slice(0, shape.long) : shape.start
   return typeof value === "boolean" ? value : shape.start
@@ -255,6 +304,20 @@ function clean(raw) {
   var from = plain(raw) ? raw : {}, out = {}
   Object.keys(SHAPE).forEach(function(name) { out[name] = one(name, from[name]) })
   return out
+}
+
+// The current snapshot is already clean. A slider should not validate all the
+// saved looks, cities and app icons on every pixel of a drag.
+function patch(values, edits) {
+  var next = values
+  Object.keys(edits).forEach(function(name) {
+    if (!Object.prototype.hasOwnProperty.call(SHAPE, name)) return
+    var value = one(name, edits[name])
+    if (same(value, values[name])) return
+    if (next === values) next = Object.assign({}, values)
+    next[name] = value
+  })
+  return next
 }
 
 // null for a text that is no settings file, which is not the same as an empty one.
@@ -275,6 +338,14 @@ function chosen(values) {
 
 // ---- looks
 
+var STYLE_KEYS = Object.keys(SHAPE).filter(function(key) { return !SHAPE[key].keep })
+var SECTION = {}
+STYLE_KEYS.forEach(function(key) {
+  var page = SHAPE[key].on.split("/")[0]
+  SECTION[key] = /^(look|text|icons|logo)$/.test(page) ? "style" : /^(bar|spaces|clock|status)$/.test(page) ? "bar" :
+    /^(sky|line)$/.test(page) ? "sky" : page === "windows" ? "windows" : "panels"
+})
+
 // The part of the settings a look is made of.
 function styled(values) {
   var out = {}
@@ -282,18 +353,29 @@ function styled(values) {
   return out
 }
 // The settings with another look on: what it does not name goes back to its start.
-function dressed(values, look) {
-  var next = Object.assign({}, values)
-  Object.keys(SHAPE).forEach(function(name) { if (!SHAPE[name].keep && !(SHAPE[name].mine && look[name] === undefined)) next[name] = one(name, look[name]) })
-  return next
+function included(name, look, parts) {
+  return !(SHAPE[name].mine && look[name] === undefined) && (parts === undefined || has(parts, SECTION[name]))
 }
-function wears(values, look) { return same(styled(values), styled(dressed(values, look))) }
-// What there is now, as a look to keep.
-function kept(values) {
-  var out = chosen(Object.assign(clean({}), styled(values)))
-  Object.keys(SHAPE).forEach(function(name) { if (SHAPE[name].mine) out[name] = values[name] })
+function dressed(values, look, parts) {
+  var edits = {}
+  STYLE_KEYS.forEach(function(name) { if (included(name, look, parts)) edits[name] = look[name] })
+  return patch(values, edits)
+}
+function wears(values, look, parts) {
+  return parts !== "" && STYLE_KEYS.every(function(name) {
+    return !included(name, look, parts) || same(values[name], one(name, look[name]))
+  })
+}
+function savedStyle(values) {
+  var out = {}
+  STYLE_KEYS.forEach(function(name) {
+    if (values[name] === undefined) return
+    var value = one(name, values[name])
+    if (SHAPE[name].mine || !same(value, SHAPE[name].start)) out[name] = value
+  })
   return out
 }
+function kept(values) { return savedStyle(values) }
 
 // ---- the pages
 
@@ -318,16 +400,23 @@ function kind(name) {
 
 // What a search finds, best first. `words(name)` is what a setting is called on the
 // screen: { title, more }. Every word typed has to be somewhere in it.
+function searchIndex(words) {
+  return Object.keys(SHAPE).map(function(name) {
+    var said = words(name), title = said.title.toLowerCase()
+    return { name: name, title: title, all: title + " " + said.more.toLowerCase() + " " + name.toLowerCase() }
+  })
+}
 function find(query, words) {
   var typed = String(query).toLowerCase().split(/\s+/).filter(Boolean)
   if (!typed.length) return []
-  return Object.keys(SHAPE).map(function(name, at) {
-    var said = words(name), title = said.title.toLowerCase(), all = title + " " + said.more.toLowerCase() + " " + name.toLowerCase(), score = 0
+  var index = typeof words === "function" ? searchIndex(words) : words
+  return index.map(function(row, at) {
+    var title = row.title, all = row.all, score = 0
     for (var i = 0; i < typed.length; i++) {
       if (all.indexOf(typed[i]) < 0) return null
       score += title.indexOf(typed[i]) === 0 ? 4 : title.indexOf(" " + typed[i]) >= 0 ? 3 : title.indexOf(typed[i]) >= 0 ? 2 : all.indexOf(" " + typed[i]) >= 0 ? 1 : 0.5
     }
-    return { name: name, score: score, at: at }
+    return { name: row.name, score: score, at: at }
   }).filter(Boolean).sort(function(a, b) { return b.score - a.score || a.at - b.at }).map(function(row) { return row.name })
 }
 
@@ -374,4 +463,4 @@ function faces(list, first) {
 }
 
 if (typeof module !== "undefined") module.exports = { SHAPE: SHAPE, ACTS: ACTS, COLOURS: COLOURS, has: has, clean: clean, read: read, chosen: chosen, one: one, same: same, styled: styled, dressed: dressed, wears: wears, kept: kept,
-  groups: groups, matters: matters, kind: kind, find: find, flip: flip, nudge: nudge, add: add, drop: drop, shift: shift, faces: faces, cities: cities, appIcons: appIcons, looks: looks }
+  groups: groups, matters: matters, kind: kind, find: find, searchIndex: searchIndex, patch: patch, labels: labels, pins: pins, flip: flip, nudge: nudge, add: add, drop: drop, shift: shift, faces: faces, cities: cities, appIcons: appIcons, looks: looks }

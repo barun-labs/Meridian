@@ -96,6 +96,43 @@ test("second lines and hints are as strong as each theme needs", () => {
   }
 })
 
+test("every palette round trips, follows the theme when cleared and gives a readable hourly accent", () => {
+  const p = Sky.palette('background = "#191921"\nforeground = "#f4eefb"\naccent = "#8099ee"')
+  const theme = Sky.sky(p)
+  for (const name of Object.keys(Sky.PALETTES)) {
+    assert.ok(strings()["sky." + name])
+    const stops = Sky.colours(name)
+    assert.deepEqual(Object.keys(stops), Object.keys(Sky.STOPS))
+    for (const [key, value] of Object.entries(stops)) assert.equal(Settings.one(key, value), value)
+    const sky = Sky.painted(p, theme, Settings.clean(stops))
+    assert.deepEqual(name === "theme" ? sky : Object.values(sky), name === "theme" ? theme : Sky.PALETTES[name])
+    for (const [, palette] of themes.concat([["fallback", p]])) {
+      for (const height of [-1, -0.15, 0.01, 0.2, 1]) {
+        assert.ok(Sky.contrast(Sky.rgb(Sky.accent(palette, sky, height)), Sky.rgb(palette.ground)) >= 4.5)
+      }
+    }
+  }
+  assert.deepEqual(Sky.painted(p, theme, { skyDusk: "ink" }), { ...theme, dusk: p.ink })
+})
+
+test("sky captions remain legible over presets and extreme custom colours", () => {
+  const stops = Object.keys(Sky.PALETTES).map(Sky.colours)
+  for (const colour of ["#000000", "#ffffff"]) stops.push(Object.fromEntries(Object.keys(Sky.STOPS).map(key => [key, colour])))
+  for (const [name, p] of themes) {
+    const theme = Sky.sky(p), ground = Sky.rgb(p.ground), ink = Sky.rgb(p.ink), drawn = Sky.over(p)
+    for (const values of stops) {
+      const sky = Sky.painted(p, theme, values)
+      for (const height of [-1, -0.15, 0, 0.2, 0.4, 1]) {
+        const k = Sky.shares(p, sky, height, drawn)
+        for (const up of [0.22, 0.33, 0.85]) {
+          const back = Sky.mix(Sky.air(p, sky, height, up, k.overhead, k.along), ground, up === 0.85 ? 0 : k.veil)
+          assert.ok(Sky.contrast(back, Sky.mix(back, ink, drawn)) >= 4.45, name)
+        }
+      }
+    }
+  }
+})
+
 test("the shader does the sums the model does", () => {
   const scene = read("sky/scene.frag"), common = read("sky/common.glsl"), model = read("model/Sky.js")
   // The numbers in the two of them, side by side.
@@ -353,6 +390,42 @@ test("what is used often and lately comes first, and is forgotten", () => {
   assert.equal(Launcher.habit(used, "b", now), 0)
 })
 
+test("a live window title and late menu entries leave the launcher on the chosen row", () => {
+  const app = { kind: "app", key: "grok" }, editor = { kind: "app", key: "build" }
+  const window = { kind: "window", key: "0x91", title: "Grok Bot" }
+  const rows = [app, editor, window, { kind: "menu", key: "build" }]
+  assert.deepEqual(Launcher.position(rows, editor, 1, 0, 4), { index: 1, first: 0 })
+  const changed = [rows[3], app, editor, { ...window, title: "Grok Bot 34" }]
+  assert.deepEqual(Launcher.position(changed, editor, 1, 0, 4), { index: 2, first: 0 })
+  assert.deepEqual(Launcher.position(changed, window, 2, 0, 3), { index: 3, first: 1 })
+  assert.deepEqual(Launcher.position([app, editor], window, 3, 1, 3), { index: 1, first: 0 })
+  assert.deepEqual(Launcher.position([], window, 3, 1, 3), { index: 0, first: 0 })
+})
+
+test("prepared launcher rows keep scores, can be grouped and can be reused across window changes", () => {
+  const menu = [{ id: "foo", label: "Foo Bar", path: "Tools", words: "app launcher", glyph: "" }]
+  const apps = [{ id: "foo", name: "Foo", note: "", score: 9900 }]
+  const base = Launcher.candidates("foo", apps, Launcher.prepare(menu), {}, 0, true)
+  const windows = [{ address: "0x1", app: "Foo", title: "New", space: 1 }]
+  const kinds = rows => rows.map(row => row.kind)
+  assert.deepEqual(kinds(Launcher.ranked("foo", base, windows, 8, true)), ["app", "window", "menu", "web"])
+  assert.deepEqual(kinds(Launcher.ranked("foo", base, windows, 8, true, ["windows", "menu", "apps", "web"])), ["window", "menu", "app", "web"])
+  assert.deepEqual(kinds(base), ["app", "menu"])
+})
+
+test("launcher pins keep their order and missing apps take no room", () => {
+  const catalogue = ["a", "b", "c", "d", "e"].map(id => ({ id }))
+  const pins = Settings.pins(["d", "missing", "a", "d", null, "../one", 2, "bad\nname", ""])
+  assert.deepEqual(pins, ["d", "missing", "a"])
+  assert.equal(Settings.pins(Array.from({ length: 60 }, (_, at) => "app" + at)).length, 50)
+  const grid = (fill, used = { c: [3, 99], b: [12, 98] }) => Launcher.grid(catalogue, pins, fill, used, ["e"], 100, 4).map(app => app.id)
+  assert.deepEqual(grid("alphabetical"), ["d", "a", "b", "c"])
+  assert.deepEqual(grid("pinned"), ["d", "a"])
+  assert.deepEqual(grid("frequent"), ["d", "a", "b", "c"])
+  assert.deepEqual(grid("recents"), ["d", "a", "c", "b"])
+  assert.deepEqual(grid("frequent", {}), ["d", "a", "e", "b"])
+})
+
 test("one list out of apps, windows, panels and the menu", () => {
   const app = (name, score, id = name) => ({ id, name, note: "", icon: name, score }), now = 1e12
   const windows = [{ address: "0x1", title: "Settings - Obsidian", app: "Obsidian", icon: "", space: 3 }]
@@ -446,6 +519,49 @@ test("a setting is found by any word about it", () => {
   assert.equal(Settings.find("frosted", about)[0], "frost")
   assert.ok(Settings.find("corners", about).length >= 3)
   assert.deepEqual([Settings.find("  ", about), Settings.find("zzz", about)], [[], []])
+  const index = Settings.searchIndex(about)
+  for (const query of ["sky", "clock", "size", "workspaces", "colour glass"]) assert.deepEqual(Settings.find(query, index), Settings.find(query, about))
+})
+
+test("a live edit validates only the changed keys, leaving previous snapshots intact", () => {
+  const before = Settings.clean({ launcherPins: ["web"], looks: [{ name: "One", values: { corners: 12 } }] })
+  const change = JSON.parse('{"glass":150,"corners":-1,"unknown":42,"__proto__":{},"constructor":0}')
+  const next = Settings.patch(before, change)
+  assert.deepEqual(next, Settings.clean({ ...before, ...change }))
+  assert.equal(next.looks, before.looks)
+  assert.equal(before.glass, 80)
+  assert.equal(Settings.patch(next, { glass: 100, launcherPins: ["web"] }), next)
+  assert.deepEqual(Settings.labels(" Code, ,Web, 1234567890123456,☀"), ["Code", "", "Web", "123456789012", "☀"])
+  assert.equal(Settings.one("skyNight", ["#020304"]), "theme")
+  assert.equal(Settings.one("lookParts", "unknown"), Settings.SHAPE.lookParts.start)
+})
+
+test("saved looks remember explicit defaults, ignore nested looks and never absorb personal data", () => {
+  const start = Settings.clean({ launcherPins: ["a"], keyDay: "SUPER + X", spaceLabels: "one,two", skyNight: "#334455" })
+  const saved = Settings.kept(start)
+  let values = saved
+  for (let i = 0; i < 5000; i++) values = { ...saved, looks: [{ name: "Nested", values }] }
+  const kept = Settings.looks([{ name: "Mine", values }, { name: "Mine", values: {} }])
+  assert.deepEqual(kept, [{ name: "Mine", values: saved }])
+  assert.equal(saved.typeface, start.typeface)
+  assert.equal(saved.logo, "sun")
+  for (const key of ["launcherPins", "keyDay", "spaceLabels", "lookParts", "ownKeys", "looks"]) assert.ok(!(key in saved))
+  const roundTrip = Settings.clean(JSON.parse(JSON.stringify({ looks: kept })))
+  assert.equal(Settings.dressed({ ...start, logo: "arch" }, roundTrip.looks[0].values).logo, "sun")
+})
+
+test("only the selected parts of a look change and a second application is a no-op", () => {
+  const start = Settings.clean({ winCorners: 0, glass: 100, barShape: "edge", launcherRows: 4, line: false, skyGold: "cyan" })
+  const look = Looks.LOOKS.find(row => row.name === "tide").values
+  const next = Settings.dressed(start, look, "sky bar")
+  assert.deepEqual([next.winCorners, next.glass, next.launcherRows], [0, 100, 4])
+  assert.deepEqual([next.barShape, next.line, next.skyGold], ["floating", true, look.skyGold])
+  assert.ok(Settings.wears(next, look, "sky bar"))
+  assert.equal(Settings.dressed(next, look, "sky bar"), next)
+  assert.equal(Settings.wears(next, look), false)
+  const catalogue = Looks.catalogue([{ name: "tide", values: { glass: 70 } }])
+  assert.equal(catalogue.find(row => row.id === "own/tide").values.glass, 70)
+  assert.equal(catalogue.find(row => row.id === "stock/tide").values, look)
 })
 
 test("shortcuts of one's own", () => {

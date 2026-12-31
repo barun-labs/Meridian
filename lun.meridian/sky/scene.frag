@@ -5,7 +5,6 @@ layout(std140, binding = 0) uniform buf {
   mat4 qt_Matrix;
   float qt_Opacity;
   float now;      // the moment shown, as a share of the day
-  float clock;    // the real one
   float horizon;  // px
   vec2 size;      // px
   vec2 track;     // px
@@ -14,6 +13,7 @@ layout(std140, binding = 0) uniform buf {
   float inked;    // 1 on a light theme
   float unit;     // px per design px
   vec4 path;
+  vec4 scenery;   // terrain, star density, disc size and path opacity
   vec4 air;       // the sky's shares overhead and along the land, its step back behind the date
   vec4 ground, ink, night, dusk, rose, gold, day;
 };
@@ -56,16 +56,17 @@ void main() {
 
   // Stars, a few of them bright, as the light goes.
   float dark = (1.0 - smoothstep(-0.26, -0.06, height)) * smoothstep(0.02, 0.30, up);
-  vec2 cell = floor(px / (13.0 * unit)); vec2 at = vec2(hash(cell), hash(cell + 7.3)) * 0.8 + 0.1;
-  float size_ = mix(0.45, 1.25, pow(hash(cell + 3.1), 5.0)) * unit;
-  float star = smoothstep(size_ + 0.7, size_ - 0.3, length(fract(px / (13.0 * unit)) - at) * 13.0 * unit * 1.0) * step(0.62, hash(cell + 1.7));
-  // None behind the date or the line on the right.
-  dark *= aside * smoothstep(100.0, 190.0, length((px - vec2(track.y - 60.0 * unit, 30.0 * unit)) * vec2(1.0, 3.0)) / unit);
-  color = mix(color, mix(ink.rgb, vec3(1.0), inked), star * dark * mix(0.25, 0.95, hash(cell + 5.9)));
+  if (dark > 0.0 && scenery.y > 0.0) {
+    vec2 cell = floor(px / (13.0 * unit)); vec2 at = vec2(hash(cell), hash(cell + 7.3)) * 0.8 + 0.1;
+    float size_ = mix(0.45, 1.25, pow(hash(cell + 3.1), 5.0)) * unit;
+    float star = smoothstep(size_ + 0.7, size_ - 0.3, length(fract(px / (13.0 * unit)) - at) * 13.0 * unit) * step(1.0 - 0.38 * scenery.y, hash(cell + 1.7));
+    dark *= aside * smoothstep(100.0, 190.0, length((px - vec2(track.y - 60.0 * unit, 30.0 * unit)) * vec2(1.0, 3.0)) / unit);
+    color = mix(color, mix(ink.rgb, vec3(1.0), inked), star * dark * mix(0.25, 0.95, hash(cell + 5.9)));
+  }
 
   // The path: lit as far as the day has come, faint where it runs under the land.
   float time = (px.x - track.x) / (track.y - track.x);
-  if (time > -0.002 && time < 1.002) {
+  if (scenery.w > 0.0 && time > -0.002 && time < 1.002) {
     float h = sunAt(path, time);
     float slope = path.y * sin(TAU * (time - path.z)) * TAU * lift / (track.y - track.x);
     float off = abs(px.y - (horizon - h * lift)) / sqrt(1.0 + slope * slope) / unit;
@@ -74,19 +75,34 @@ void main() {
     vec3 tint = mix(skyIn(h), vec3(1.0), inked > 0.5 ? 0.0 : 0.25);
     float dash = smoothstep(0.35, 0.15, abs(fract(time * 96.0) - 0.5));
     float stroke = smoothstep(1.35, 0.55, off) * mix(0.28 * dash, mix(0.42, 1.0, gone), above);
-    color = mix(color, tint, stroke + exp(-off / 3.5) * 0.30 * gone * above);
+    color = mix(color, tint, scenery.w * (stroke + exp(-off / 3.5) * 0.30 * gone * above));
   }
 
   // The land: two ridges in the panel's own colour, touched by the light.
-  float x = px.x / (170.0 * unit);
-  float far = horizon - (9.0 + 9.0 * ridge(x, 1.3)) * unit, near = horizon + (3.0 - 6.0 * ridge(x * 1.3, 4.7)) * unit;
-  vec3 farLand = mix(ground.rgb, rim, 0.52), nearLand = mix(ground.rgb, rim, 0.20);
-  float farIn = smoothstep(-0.7, 0.7, px.y - far), nearIn = smoothstep(-0.7, 0.7, px.y - near);
-  color = mix(color, farLand + warm * band * 0.25, farIn * 0.88);
-  color = mix(color, nearLand, nearIn);
+  float farIn = 0.0, nearIn = 0.0;
+  if (scenery.x < 1.5) {
+    float x = px.x / (170.0 * unit);
+    float far = 9.0 + 9.0 * ridge(x, 1.3), near = -3.0 + 6.0 * ridge(x * 1.3, 4.7);
+    if (scenery.x > 0.5) {
+      float crest = abs(fract(x * 1.43) - 0.5);
+      far = 6.0 + (0.5 - crest) * 42.0 + 9.0 * ridge(x * 3.0, 2.3);
+      near = 3.0 + 11.0 * ridge(x * 2.4, 5.2);
+    }
+    farIn = smoothstep(-0.7, 0.7, px.y - horizon + far * unit);
+    nearIn = smoothstep(-0.7, 0.7, px.y - horizon + near * unit);
+    color = mix(color, mix(ground.rgb, rim, 0.52) + warm * band * 0.25, farIn * 0.88);
+    color = mix(color, mix(ground.rgb, rim, 0.20), nearIn);
+  } else if (scenery.x < 2.5 && px.y >= horizon) {
+    // Broken horizontal reflections on the water.
+    float drop = (px.y - horizon) / unit;
+    float ripple = hash(floor(vec2(px.x / (14.0 * unit), drop * 0.65)));
+    float reflected = exp(-abs(d.x) / (15.0 + drop)) * low * smoothstep(0.35, 1.0, ripple);
+    color = mix(mix(ground.rgb, rim, 0.38 + 0.14 * ripple), lamp, reflected * 0.8);
+    nearIn = 1.0;
+  }
 
   // The sun over it all while it is up; by night, the moon in its own place.
-  float disc = smoothstep(7.4, 6.4, r) * smoothstep(-0.05, 0.0, height);
+  float disc = step(0.01, scenery.z) * smoothstep(0.5, -0.5, r - 6.9 * scenery.z) * smoothstep(-0.05, 0.0, height);
   color = mix(color, mix(mix(lamp, vec3(1.0), 0.75), warm, inked), disc * (1.0 - nearIn) * (1.0 - farIn * 0.6));
 
   float alpha = mix(1.0, 0.0, smoothstep(horizon + 4.0 * unit, size.y, px.y));

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import "../kit"
@@ -18,11 +19,14 @@ Item {
   property string page: "looks"
   readonly property int side: Style.space(212)
   readonly property int inset: Style.space(28)
-  readonly property bool searching: search.text.trim() !== ""
+  property bool modified: false
+  property int limit: 14
+  readonly property bool searching: modified || search.text.trim() !== ""
   implicitWidth: Style.space(940)
   implicitHeight: Style.space(738)
 
   function shown() {
+    modified = false
     search.text = ""
     if (Pages.all().indexOf(Meridian.page) >= 0) page = Meridian.page
     spot = Meridian.spot
@@ -37,7 +41,7 @@ Item {
   function type() { if (!spot && special.item && special.item.type) special.item.type() }
   // Asked for while it is open already.
   Connections { target: Meridian; enabled: view.active; function onPageChanged() { if (Meridian.page) view.shown() } }
-  function turn(to, name) { Meridian.cursor = null; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
+  function turn(to, name) { Meridian.cursor = null; modified = false; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
   // At the top, or at the one setting that was asked for.
   property string spot: ""
   Timer { id: unlit; interval: 2200; onTriggered: view.spot = "" }
@@ -67,9 +71,14 @@ Item {
   }
   // The bar's items are in Omarchy's own file, and have a way back of their own.
   readonly property var history: special.item && special.item.past ? special.item : Prefs
-  readonly property var hits: searching ? Model.find(search.text, words).slice(0, 14) : []
+  readonly property var index: Model.searchIndex(words)
+  readonly property var found: !searching ? [] : search.text.trim() ? Model.find(search.text, index) : Object.keys(Model.SHAPE)
+  readonly property var hits: modified ? found.filter(function(name) { return Prefs.changed(name) }) : found
+  function startSearch() { limit = 14; scroll.contentY = 0; keys.asked = null }
+  onModifiedChanged: startSearch()
 
   Shortcut { sequences: ["Ctrl+Z"]; enabled: view.active; onActivated: view.history.undo() }
+  Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: view.active; onActivated: view.history.redo() }
   Shortcut { sequences: ["Ctrl+F", "/"]; enabled: view.active && keys.activeFocus; onActivated: search.press() }
 
   Page {
@@ -86,6 +95,7 @@ Item {
       width: view.side - Style.space(14)
       icon: Icons.search
       hint: view.strings.t("settings.search")
+      onTextChanged: view.startSearch()
       onMoved: function(by) { if (by > 0) { Meridian.rest(); keys.go(0, 1) } }
       onAccepted: { Meridian.rest(); keys.go(0, 1) }
       onDone: Meridian.rest()
@@ -117,7 +127,7 @@ Item {
                 required property string modelData
                 readonly property bool on: view.page === modelData && !view.searching
                 width: names.width
-                height: Style.space(27)
+                height: Style.space(26)
                 onPressed: { view.turn(modelData); Qt.callLater(view.type) }
                 Rectangle { anchors.fill: parent; radius: Style.space(9); color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on ? 0.20 : tab.held ? 0.07 : 0 }
                 Icon { x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; size: Style.space(15); text: Icons[Pages.SIGNS[tab.modelData]]; color: tab.on ? Meridian.accent : Commons.Color.popups.text; opacity: tab.on || pictured ? 1 : 0.7 }
@@ -154,14 +164,14 @@ Item {
       id: title
       x: view.side + Style.space(14) + view.inset
       y: Style.space(22)
-      text: view.searching ? view.strings.t("settings.found") : view.strings.t("page." + view.page)
+      text: view.modified ? view.strings.t("settings.modified") : view.searching ? view.strings.t("settings.found") : view.strings.t("page." + view.page)
       font { pixelSize: Style.font.heading; weight: Font.DemiBold }
     }
     Label {
       id: about
       anchors { left: title.left; right: tools.left; rightMargin: Style.space(12); top: title.bottom; topMargin: Style.space(3) }
       elide: Text.ElideRight
-      text: view.searching ? view.hits.length ? view.strings.t("settings.found.about") : view.strings.t("settings.found.none").arg(search.text.trim()) : special.item && special.item.about || view.strings.t("page." + view.page + ".about")
+      text: view.searching ? view.hits.length ? view.strings.t("settings.found.about") : view.modified && !search.text.trim() ? view.strings.t("settings.defaults") : view.strings.t("settings.found.none").arg(search.text.trim()) : special.item && special.item.about || view.strings.t("page." + view.page + ".about")
       opacity: Meridian.soft
       font.pixelSize: Style.font.bodySmall
     }
@@ -170,8 +180,15 @@ Item {
       anchors { right: parent.right; rightMargin: view.inset }
       y: Style.space(24)
       spacing: Style.space(6)
+      Button_ { text: view.strings.t(view.modified ? "settings.back" : "settings.modified"); onPressed: view.modified = !view.modified }
       Button_ { visible: view.changedHere && !view.searching && view.page !== "looks"; text: view.strings.t("settings.reset"); onPressed: Prefs.reset(view.here) }
       Round { size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15); enabled: view.history.past.length > 0; onPressed: view.history.undo() }
+      Round {
+        size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15)
+        transform: Scale { origin.x: Style.space(17); xScale: -1 }
+        enabled: view.history.future.length > 0
+        onPressed: view.history.redo()
+      }
     }
     Flickable {
       id: scroll
@@ -190,7 +207,7 @@ Item {
           active: !view.searching
           visible: active && !!item
           width: parent.width
-          sourceComponent: ({ looks: looks, text: faces, icons: icons, logo: logo, items: items, cities: cities, keys: chords, bar: edge })[view.page] || null
+          sourceComponent: ({ looks: looks, sky: sky, launcher: pins, text: faces, icons: icons, logo: logo, items: items, cities: cities, keys: chords, bar: edge })[view.page] || null
         }
         Repeater {
           id: rows
@@ -211,9 +228,10 @@ Item {
         }
         Loader { active: view.page === "keys" && !view.searching; visible: active; width: parent.width; sourceComponent: ownKeys }
         Repeater {
-          model: view.hits
+          model: ScriptModel { values: view.hits.slice(0, view.limit) }
           Option { required property string modelData; name: modelData; strings: view.strings; placed: true; onLeave: view.turn(page, name) }
         }
+        Button_ { visible: view.hits.length > view.limit; text: view.strings.t("settings.more"); onPressed: view.limit += 14 }
       }
     }
     Rectangle {
@@ -227,6 +245,8 @@ Item {
     }
 
     Component { id: looks; LooksPart { strings: view.strings } }
+    Component { id: sky; SkyPart { strings: view.strings } }
+    Component { id: pins; PinsPart { strings: view.strings } }
     Component { id: faces; FacesPart { strings: view.strings } }
     Component { id: icons; IconsPart { strings: view.strings; host: view.host; active: view.active } }
     Component { id: logo; LogoPart { strings: view.strings } }

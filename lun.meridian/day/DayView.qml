@@ -38,7 +38,7 @@ Item {
   readonly property int minute: looking < 0 ? clock : looking
   readonly property color ink: Commons.Color.popups.text
   readonly property color accent: Meridian.accent
-  readonly property real over: Sky.over(Meridian.palette)
+  readonly property real over: scene.over
   readonly property int inset: Style.space(26)
   readonly property int dawn: Style.space(272)
   readonly property int dusk: width - inset
@@ -91,19 +91,15 @@ Item {
     onActivateRequested: view.copyTimes()
 
     // ---- the sky over this place
-    SkyShader {
+    SkyScene {
       id: scene
       width: parent.width
       height: Style.space(262)
-      fragmentShader: Qt.resolvedUrl("../sky/scene.frag.qsb")
-      property real now: view.minute / 1440
-      readonly property real clock: view.clock / 1440
-      readonly property real horizon: Style.space(196)
-      readonly property size track: Qt.size(view.dawn, view.dusk)
-      readonly property real lift: Style.space(150)
-      readonly property real radius: Math.max(0, Meridian.radius - 1)
-      readonly property var shares: Sky.shares(Meridian.palette, Meridian.sky, Sky.height(Meridian.sun, now * 1440))
-      readonly property vector4d air: Qt.vector4d(shares.overhead, shares.along, shares.veil, 0)
+      now: view.minute / 1440
+      horizon: Style.space(196)
+      track: Qt.size(view.dawn, view.dusk)
+      lift: Style.space(150)
+      radius: Math.max(0, Meridian.radius - 1)
       Behavior on now { enabled: view.moving; NumberAnimation { duration: Look.time(view.looking < 0 ? 260 : 90); easing.type: Easing.OutCubic } }
     }
 

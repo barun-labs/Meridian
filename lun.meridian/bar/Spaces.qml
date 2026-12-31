@@ -6,6 +6,7 @@ import qs.Ui as Ui
 import "../kit"
 import "../state"
 import "../model/Title.js" as Title
+import "../model/Settings.js" as Model
 
 // Workspaces, each with the apps that are open on it, and the day line's light rising
 // under the one on screen. A click on a number goes to that workspace, a click on an
@@ -24,6 +25,7 @@ Item {
   // Omarchy gives every monitor its own ten workspaces, 1-10, 11-20 and so on,
   // and writes down which monitor has which ten.
   readonly property int slots: 10
+  readonly property var labels: Model.labels(Prefs.spaceLabels)
   readonly property int icon: Look.sized(Prefs.appSize)
   readonly property int step: icon + Look.pad(6)
   // As many apps on each workspace as leave the middle of the bar to the clock.
@@ -260,7 +262,8 @@ Item {
         Timer { id: spare; interval: 900; running: root.pictures; onTriggered: if (cell.made < Math.min(root.most, cell.fits + 1)) cell.made = Math.min(root.most, cell.fits + 1) }
         readonly property int count: Math.min(root.most, windows.length)
         readonly property bool full: root.pictures && windows.length > 0
-        readonly property bool bare: Prefs.spaceNames === "none"
+        readonly property string custom: root.labels[(modelData - 1) % root.slots] || ""
+        readonly property bool bare: !custom && Prefs.spaceNames === "none"
         readonly property bool current: root.activeId === modelData
         readonly property int focused: current ? windows.indexOf(Apps.active) : -1
         onCurrentChanged: if (current) root.light(cell)
@@ -268,12 +271,12 @@ Item {
 
         Ui.WidgetButton {
           id: number
-          readonly property color ink: cell.space && cell.space.urgent ? activeColor : foreground
+          readonly property color ink: cell.space && cell.space.urgent ? activeColor : cell.current ? Meridian.colour(Prefs.spaceActive, foreground) : foreground
           bar: root.bar
           hasVisualContent: true
           labelVisible: false
-          readonly property bool ring: Prefs.spaceNames === "circles" || (cell.bare && !cell.full)
-          readonly property real label: cell.bare && cell.full ? 0 : ring ? Look.sized(8) : Math.ceil(digits.implicitWidth)
+          readonly property bool ring: !cell.custom && (Prefs.spaceNames === "circles" || (cell.bare && !cell.full))
+          readonly property real label: cell.bare && cell.full ? 0 : ring ? Look.sized(8) : Math.ceil(digits.width)
           fixedWidth: root.vertical ? root.host.barSize : label + Look.pad(cell.bare && cell.full ? 5 : cell.full ? 14 : 20)
           fixedHeight: root.vertical ? (cell.bare && cell.full ? Look.pad(6) : Look.pad(26)) : root.host.barSize
           tooltipText: root.pictures || !Prefs.tooltips ? "" : root.titles(cell.windows.slice(0, 12))
@@ -286,7 +289,9 @@ Item {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: cell.full && !root.vertical ? Look.pad(2) : 0
             anchors.verticalCenterOffset: root.dots && cell.count ? -Style.space(3) : 0
-            text: root.named(cell.modelData)
+            text: cell.custom || root.named(cell.modelData)
+            width: cell.custom ? Math.min(implicitWidth, root.vertical ? Math.max(1, root.host.barSize - 2 * Look.inset) : Math.max(Look.sized(15), root.room / Math.max(1, root.ids.length) - Look.pad(24))) : implicitWidth
+            elide: Text.ElideRight
             color: number.ink
             opacity: cell.current || number.tooltipHovered ? 1 : cell.windows.length ? Math.max(0.7, Meridian.soft) : Meridian.faint * 0.9
             scale: number.pressScale

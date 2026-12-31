@@ -105,6 +105,29 @@ function sky(p) {
   }
 }
 
+var STOPS = { skyNight: "night", skyDusk: "dusk", skyRose: "rose", skyGold: "gold", skyDay: "day" }
+var PALETTES = {
+  theme: ["theme", "theme", "theme", "theme", "theme"],
+  ember: ["#291b48", "#9a5098", "#ff6869", "#ffbc62", "#6dabdc"],
+  lagoon: ["#072e46", "#287783", "#ff9580", "#ffe192", "#40d6c5"],
+  polar: ["#101d46", "#706bdb", "#68e5b4", "#c5ffdf", "#66c9ff"],
+  iris: ["#292051", "#905aff", "#fa8cdf", "#ffceb1", "#a6a2ff"],
+  pearl: ["#303849", "#778499", "#c6a59f", "#f0ddc2", "#b8d3e4"]
+}
+function colours(name) {
+  var out = {}
+  Object.keys(STOPS).forEach(function(key, i) { out[key] = PALETTES[name][i] })
+  return out
+}
+function painted(p, theme, values) {
+  var out = {}
+  Object.keys(STOPS).forEach(function(key) {
+    var stop = STOPS[key], value = values[key]
+    out[stop] = !value || value === "theme" ? theme[stop] : value.charAt(0) === "#" ? value : p[value] || theme[stop]
+  })
+  return out
+}
+
 function step(from, to, value) { var x = Math.min(1, Math.max(0, (value - from) / (to - from))); return x * x * (3 - 2 * x) }
 
 // The sky's colour under a sun that high, as common.glsl has it.
@@ -119,6 +142,13 @@ function at(sky, height) {
 function lamp(p, sky, height) {
   var sun = mix(at(sky, height), [1, 1, 1], p.light ? 0 : 0.45), moon = mix(rgb(p.ink), rgb(sky.night), 0.15)
   return hex(mix(moon, sun, step(-0.12, 0.02, height)))
+}
+
+// A sky colour that can carry small text against the theme's background.
+function accent(p, sky, height) {
+  var tone = at(sky, height), ground = rgb(p.ground), ink = rgb(p.ink)
+  if (contrast(ground, tone) >= 4.6) return hex(tone)
+  return hex(mix(tone, ink, least(0, 1, function(t) { return contrast(ground, mix(tone, ink, t)) >= 4.6 })))
 }
 
 // ---- reading
@@ -150,29 +180,43 @@ function veil(p, strength) {
 
 // The day panel's sky at `up` (0 on the land, 1 overhead), as scene.frag paints it
 // with these shares of the sky's colours over the theme's ground.
-function air(p, sky, height, up, overhead, along) {
+function atmosphere(p, sky, height) {
   var ground = rgb(p.ground), daylight = step(-0.18, 0.22, height), low = step(-0.30, -0.02, height) * (1 - step(0.10, 0.55, height))
-  var zenith = mix(ground, mix(rgb(sky.night), rgb(sky.day), step(-0.12, 0.45, height) * 0.8), overhead)
-  var rim = mix(ground, mix(at(sky, height), [1, 1, 1], p.light ? 0 : 0.12 * daylight), along)
-  var belt = mix(ground, mix(rgb(sky.rose), rgb(sky.dusk), 0.5), along * 0.75), rise = Math.pow(up, 0.55)
-  return mix(mix(rim, zenith, rise), belt, low * 0.75 * step(0.05, 0.45, rise) * (1 - step(0.45, 1, rise)))
+  var zenith = mix(rgb(sky.night), rgb(sky.day), step(-0.12, 0.45, height) * 0.8)
+  var rim = mix(at(sky, height), [1, 1, 1], p.light ? 0 : 0.12 * daylight)
+  var belt = mix(rgb(sky.rose), rgb(sky.dusk), 0.5)
+  return function(up, overhead, along) {
+    var rise = Math.pow(up, 0.55)
+    return mix(mix(mix(ground, rim, along), mix(ground, zenith, overhead), rise), mix(ground, belt, along * 0.75),
+      low * 0.75 * step(0.05, 0.45, rise) * (1 - step(0.45, 1, rise)))
+  }
 }
+function air(p, sky, height, up, overhead, along) { return atmosphere(p, sky, height)(up, overhead, along) }
 
 // How strongly small text is drawn over the sky.
 function over(p) { return strength(p, 5.4, 0.85) }
 
 // Those shares for one moment, and how far the sky steps back behind the date: as
 // much sky as the theme's ink can still be read over.
-function shares(p, sky, height) {
+function shares(p, sky, height, drawn) {
   var ground = rgb(p.ground), ink = rgb(p.ink), daylight = step(-0.18, 0.22, height), along = 0.42 + 0.32 * daylight
-  var drawn = over(p)
+  var sample = atmosphere(p, sky, height)
+  if (drawn === undefined) drawn = over(p)
   function reads(back) { return contrast(back, mix(back, ink, drawn)) >= 4.5 }
   var most = 0.26 + 0.18 * daylight
-  var overhead = most - least(0, most - 0.08, function(less) { return reads(air(p, sky, height, 0.85, most - less, along)) })
-  var veil = least(0, 0.92, function(share) { return reads(mix(air(p, sky, height, 0.22, overhead, along), ground, share)) })
+  // A custom sky can be pure white or black. If even the horizon's spill
+  // washes out the caption, reduce that before choosing the overhead colour.
+  if (!reads(sample(0.85, 0, along))) {
+    var desired = along
+    along -= least(0, desired, function(less) { return reads(sample(0.85, 0, desired - less)) })
+  }
+  var overhead = most - least(0, most, function(less) { return reads(sample(0.85, most - less, along)) })
+  var back = sample(0.22, overhead, along)
+  var veil = least(0, 0.92, function(share) { return reads(mix(back, ground, share)) })
   return { overhead: overhead, along: along, veil: veil }
 }
 
 if (typeof module !== "undefined") module.exports = {
+  PALETTES: PALETTES, STOPS: STOPS, colours: colours, painted: painted, accent: accent,
   at: at, lamp: lamp, hue: hue, nearest: nearest, readable: readable, strength: strength, veil: veil, air: air, shares: shares, over: over, path: path, height: height, times: times, rgb: rgb, hex: hex, mix: mix, luminance: luminance, contrast: contrast, palette: palette, sky: sky, dayOfYear: dayOfYear
 }

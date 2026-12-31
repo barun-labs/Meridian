@@ -14,6 +14,7 @@ Item {
   property string hint
   property bool keeps: false       // it holds a setting itself: Escape leaves it as it is
   signal accepted()
+  signal edited()
   signal done()
   signal escaped()
   signal moved(int by)
@@ -45,6 +46,7 @@ Item {
     cursorDelegate: Rectangle { width: Style.space(2); radius: 1; color: Meridian.accent; visible: input.activeFocus }
     // Kept from the panel, which would press what the cursor is on: this very field.
     Keys.onReturnPressed: root.accepted()
+    onTextEdited: root.edited()
     Keys.onEnterPressed: root.accepted()
     Keys.onEscapePressed: { if (text !== "" && !root.keeps) text = ""; else root.escaped() }
     Keys.onDownPressed: root.moved(1)

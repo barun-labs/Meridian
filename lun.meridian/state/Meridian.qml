@@ -15,9 +15,11 @@ Singleton {
 
   // ---- the theme's sky
   property var palette: Sky.palette("")
-  readonly property var sky: Sky.sky(palette)
+  readonly property var themeSky: Sky.sky(palette)
+  readonly property var sky: Sky.painted(palette, themeSky, Prefs)
   readonly property bool light: palette.light
-  readonly property color accent: colour(Prefs.accent, palette.accent)
+  readonly property color accent: Prefs.accentMode === "hour" ? Sky.accent(palette, sky, height)
+    : colour(Prefs.accentMode === "solar" && height < Math.sin(-0.833 * Math.PI / 180) ? Prefs.nightAccent : Prefs.accent, palette.accent)
   readonly property color accentInk: Sky.readable(palette, String(accent))
   // A colour chosen in the settings: one of the theme's by its name, or one of its own.
   function colour(chosen, otherwise) { return chosen === "theme" ? otherwise : chosen.charAt(0) === "#" ? chosen : palette[chosen] || otherwise }

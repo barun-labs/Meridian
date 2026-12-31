@@ -20,19 +20,21 @@ Ui.WidgetButton {
   fixedWidth: upright ? host.barSize : Math.round(all.width) + Look.pad(24)
   fixedHeight: upright ? Math.round(all.height) + Look.pad(16) : host.barSize
   tooltipText: host.opened || !Prefs.tooltips || Prefs.date && !upright ? "" : Meridian.now.toLocaleString(Meridian.locale, "dddd d MMMM")
-  onPressed: function(which) { if (which !== Qt.MiddleButton) Meridian.act(which === Qt.RightButton ? Prefs.clockRight : Prefs.clockClick, host) }
+  onPressed: function(which) { Meridian.act(which === Qt.MiddleButton ? Prefs.clockMiddle : which === Qt.RightButton ? Prefs.clockRight : Prefs.clockClick, host) }
 
   readonly property bool dated: Prefs.date && !upright
   readonly property bool below: dated && Prefs.dateSide === "below"
   readonly property var others: upright || !Prefs.clockCities ? [] : Meridian.cities.filter(function(city) { return Meridian.offsets[city.zone] !== undefined && Meridian.offsets[city.zone] !== Meridian.offset }).slice(0, Prefs.clockCities)
 
   component Day: Words {
-    text: Meridian.now.toLocaleString(Meridian.locale, Prefs.dateStyle) + (Prefs.weekNumber ? "  " + button.host.strings.t("clock.week").arg(Meridian.week) : "")
-    color: button.foreground
+    text: Meridian.now.toLocaleString(Meridian.locale, Prefs.dateFormat.trim() || Prefs.dateStyle) + (Prefs.weekNumber ? "  " + button.host.strings.t("clock.week").arg(Meridian.week) : "")
+    width: Prefs.dateFormat.trim() ? Math.min(implicitWidth, Style.space(260)) : implicitWidth
+    elide: Text.ElideRight
+    color: Meridian.colour(Prefs.dateInk, button.foreground)
     opacity: Math.max(0.68, Meridian.soft)
     font.pixelSize: button.below ? Math.max(7, Math.round(Look.clockFont * 0.72)) : Look.clockFont
   }
-  component Time: Words { color: button.foreground; font { pixelSize: Look.clockFont; weight: Look.weights[Prefs.clockWeight] } }
+  component Time: Words { color: Meridian.colour(Prefs.clockInk, button.foreground); font { pixelSize: Look.clockFont; weight: Look.weights[Prefs.clockWeight] } }
 
   Row {
     id: all

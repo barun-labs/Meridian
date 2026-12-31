@@ -72,6 +72,18 @@ Scope {
   Door { target: "meridian.controls" }
   Door { target: "meridian.launcher" }
   Door { target: "meridian.settings" }
+  // Only known looks can be applied. The same selection of parts and undo
+  // history are used from settings, the launcher and personal shortcuts.
+  ShellIpc {
+    target: "meridian.looks"
+    function list(): string { return JSON.stringify(Prefs.catalogue.map(function(look) { return look.id })) }
+    function apply(name: string): string {
+      var look = Prefs.catalogue.find(function(row) { return row.id === name })
+      if (!look) return "unknown look"
+      Prefs.wear(look.values)
+      return "ok"
+    }
+  }
   // Omarchy's own name for the pop-up, which its scripts call.
   ShellIpc {
     target: "osd"
