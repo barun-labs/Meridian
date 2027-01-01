@@ -28,6 +28,7 @@ Setting {
   function figure(value) { var number = Commons.I18n.formatNumber(value); return shape.unit ? strings.t("unit." + shape.unit).arg(number) : value > 0 && shape.from < 0 ? "+" + number : value === 0 && strings.t("opt." + name + ".0", "") ? strings.t("opt." + name + ".0") : number }
   function put(value) { Prefs.put(name, value) }
 
+  favoriteKey: root.shape.own ? "" : root.name
   title: strings.t("set." + name)
   note: placed ? strings.t("page." + page) : more || strings.t("set." + name + ".note", "")
   visible: placed || Model.matters(name, Prefs.values)
@@ -46,7 +47,7 @@ Setting {
   Component { id: choice; Choice { options: root.options; value: root.value; onChosen: function(value) { root.put(value) } } }
   Component { id: chips; Chips { options: root.options; value: root.value; several: root.kind === "order"; onChosen: function(value) { root.put(value) } } }
   Component { id: stepper; Stepper { value: root.value; from: root.shape.from; to: root.shape.to; step: root.shape.step || 1; text: root.figure(root.value); onMoved: function(value) { root.put(value) } } }
-  Component { id: slider; Dial { value: root.value; from: root.shape.from; to: root.shape.to; step: root.shape.step || 1; text: root.figure(root.value); onMoved: function(value) { root.put(value) } } }
+  Component { id: slider; Dial { onStarted: Prefs.beginDrag(root.name); onEnded: function(cancel) { Prefs.endDrag(cancel) } Component.onDestruction: if (Prefs.dragKey === root.name) Prefs.endDrag(false); value: root.value; from: root.shape.from; to: root.shape.to; step: root.shape.step || 1; text: root.figure(root.value); onMoved: function(value) { root.put(value) } } }
   Component {
     id: colour
     Swatches {

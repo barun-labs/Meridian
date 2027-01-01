@@ -255,7 +255,12 @@ Singleton {
     return !!player && !/playerctld/i.test(player.dbusName) && !!(player.trackTitle || player.trackArtist)
   })
   property var last: null
-  readonly property var player: players.find(function(player) { return player.isPlaying }) || (players.indexOf(last) >= 0 ? last : players[0]) || null
+  property var selectedPlayer: null
+  onPlayersChanged: if (selectedPlayer && players.indexOf(selectedPlayer) < 0) selectedPlayer = null
+  readonly property var player: selectedPlayer || players.find(function(player) { return player.isPlaying }) || (players.indexOf(last) >= 0 ? last : players[0]) || null
+  function nextPlayer() {
+    if (players.length > 1) selectedPlayer = players[(players.indexOf(player) + 1) % players.length]
+  }
   onPlayerChanged: if (player && player.isPlaying) last = player
 
   // ---- the battery

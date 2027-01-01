@@ -13,7 +13,7 @@ Item {
   property bool on: false
   signal toggled()
   signal opened()
-  implicitHeight: Style.space(62)
+  implicitHeight: Style.space(Prefs.controlTileHeight)
 
   Rectangle {
     anchors.fill: parent

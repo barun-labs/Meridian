@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import "../kit"
@@ -82,5 +83,45 @@ Column {
         Round { anchors { right: parent.right; top: parent.top; margins: Style.space(12) } size: Style.space(26); iconSize: Style.space(12); icon: Icons.trash; opacity: held || mine.held ? 1 : 0.55; onPressed: Prefs.put("looks", Prefs.looks.filter(function(_, at) { return at !== mine.index })) }
       }
     }
+  }
+
+  // Read the clipboard only on request, then show the exact patch before applying it.
+  property var incoming: null
+  property string report: ""
+  Connections { target: Prefs; function onLookPartsChanged() { page.incoming = null; page.report = "" } }
+  Heading { text: page.strings.t("share.title") }
+  Label {
+    width: page.width; wrapMode: Text.WordWrap; opacity: Meridian.soft; font.pixelSize: Style.font.bodySmall
+    text: page.report || page.strings.t("share.hint")
+  }
+  Row {
+    spacing: Style.space(8)
+    Button_ {
+      text: page.strings.t("share.copy")
+      enabled: Prefs.lookParts.split(" ").some(function(key) { return key !== "windows" })
+      onPressed: {
+        Quickshell.clipboardText = Model.portable(Prefs.values, Prefs.lookParts)
+        page.incoming = null
+        page.report = page.strings.t("share.copied")
+      }
+    }
+    Button_ {
+      text: page.strings.t("share.preview")
+      onPressed: {
+        page.incoming = Model.unpack(Quickshell.clipboardText, Prefs.lookParts)
+        page.report = page.incoming ? page.strings.t("share.stats").arg(page.incoming.count).arg(page.incoming.skipped) : page.strings.t("share.invalid")
+      }
+    }
+    Button_ {
+      visible: !!page.incoming
+      text: page.strings.t("share.apply")
+      onPressed: { Prefs.change(page.incoming.values); page.incoming = null; page.report = "" }
+    }
+  }
+  Loader {
+    active: !!page.incoming
+    width: page.across
+    height: active ? Style.space(104) : 0
+    sourceComponent: Component { Item { Preview { look: Object.assign({}, Prefs.values, page.incoming ? page.incoming.values : {}) } } }
   }
 }

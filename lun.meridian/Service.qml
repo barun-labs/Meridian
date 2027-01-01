@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import qs.Commons
 import "state"
+import "model/Layouts.js" as Layouts
 
 // Meridian's always-on half: the sky line on every screen, the look it lends to
 // Omarchy's own surfaces, and the keys. Everything here is gone when it is off.
@@ -11,6 +12,33 @@ Scope {
   property var shell: null
 
   Skin {}
+  // Only the transition changes the Day layout. A manual choice survives until
+  // the following boundary. Delay the switch while the editor is in use.
+  property string period: ""
+  property string pending: ""
+  function checkDay() {
+    var next = Layouts.period(Prefs.daySwitch, Meridian.minute, Meridian.sunTimes, Prefs.dayMorning, Prefs.dayEvening)
+    if (!next || !period) pending = ""
+    else if (period !== next) pending = next
+    period = next
+    if (pending && (!Meridian.current || Meridian.current.part !== "settings")) {
+      var preset = Layouts.stock(pending === "light" ? Prefs.dayLightLayout : Prefs.dayDarkLayout)
+      pending = ""
+      Prefs.change(preset)
+    }
+  }
+  Component.onCompleted: Qt.callLater(checkDay)
+  Connections {
+    target: Meridian
+    function onMinuteChanged() { Qt.callLater(root.checkDay) }
+    function onCurrentChanged() { if (root.pending) Qt.callLater(root.checkDay) }
+  }
+  Connections {
+    target: Prefs
+    function onDaySwitchChanged() { root.period = ""; Qt.callLater(root.checkDay) }
+    function onDayMorningChanged() { root.period = ""; Qt.callLater(root.checkDay) }
+    function onDayEveningChanged() { root.period = ""; Qt.callLater(root.checkDay) }
+  }
   // Omarchy's own app list, search and way of starting things.
   Binding { target: Meridian; property: "library"; value: root.shell ? root.shell.appLibrary : null }
   Binding { target: Meridian; property: "edge"; value: root.shell && root.shell.bar && root.shell.bar.position || "top" }
@@ -83,6 +111,28 @@ Scope {
       Prefs.wear(look.values)
       return "ok"
     }
+  }
+  ShellIpc {
+    target: "meridian.layouts"
+    function list(): string { return JSON.stringify(Layouts.catalogue(Prefs.layouts, Meridian.words).map(function(row) { return row.id })) }
+    function apply(id: string): string {
+      var row = Layouts.catalogue(Prefs.layouts, Meridian.words).find(function(row) { return row.id === id })
+      if (!row) return "unknown layout"
+      Prefs.change(row.values)
+      return "ok"
+    }
+  }
+  ShellIpc {
+    target: "meridian.focus"
+    function state(): string { return JSON.stringify({ active: Focus.active, running: Focus.running, remaining: Focus.remaining, rest: Focus.isBreak }) }
+    function start(minutes: int): string {
+      if (Focus.active || minutes < 1 || minutes > 120) return "busy or invalid duration"
+      Focus.start(minutes)
+      return "ok"
+    }
+    function pause(): void { Focus.pause() }
+    function resume(): void { Focus.resume() }
+    function finish(): void { Focus.finish() }
   }
   // Omarchy's own name for the pop-up, which its scripts call.
   ShellIpc {

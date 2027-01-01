@@ -7,49 +7,79 @@ import "../kit"
 import "../state"
 import "../model/Day.js" as Day
 import "../model/Icons.js" as Icons
-import "../model/Sky.js" as Sky
 import "../model/Settings.js" as Model
+import "../model/Sky.js" as Sky
 
-// The day panel. The hours run left to right through all of it: the sun's path
-// over this place, then the same hours in every other city. Moving along the day
-// moves the sun, the sky and all the clocks with it; a click copies the times.
+// The solar scene remains the panel's visual anchor. Everything below it is a
+// measured, ordered card surface that can pair compact cards or scroll in place.
 Item {
   id: view
-
   required property var host
   readonly property var strings: host.strings
-  implicitWidth: Style.space(880)
+  implicitWidth: Style.space(Prefs.dayWidth)
+  readonly property real maxPanelHeight: Math.max(Style.space(210), Math.min(host.availableHeight || Style.space(760), Style.space(760)))
+  readonly property real footerHeight: Style.space(49)
+  readonly property real headerHeight: Prefs.dayHeader === "full"
+    ? Math.min(Style.space(Prefs.daySkyHeight), Math.max(Style.space(104), maxPanelHeight - Style.space(220)))
+    : Prefs.dayHeader === "ribbon" ? Math.min(Style.space(82), Math.max(Style.space(58), maxPanelHeight * 0.18)) : 0
+  readonly property real inset: Style.space(Prefs.dayInset)
+  readonly property real dawn: Math.min(width - inset - Style.space(100), Math.max(inset + Style.space(220), width * 0.31))
+  readonly property real dusk: width - inset
   readonly property bool citied: Model.has(Prefs.dayParts, "cities")
   readonly property bool dated: Model.has(Prefs.dayParts, "calendar")
   readonly property var work: [Prefs.workFrom * 60, Math.max(Prefs.workFrom + 1, Prefs.workTo) * 60]
-  implicitHeight: (dated ? calendar.y + calendar.height : cities.y + cities.height + Style.space(8)) + Style.space(34)
+  readonly property var rows: Meridian.cities.map(function(city) {
+    return { name: city.name, zone: city.zone, lat: city.lat, lon: city.lon,
+      offset: Meridian.offsets[city.zone] === undefined ? null : Meridian.offsets[city.zone] }
+  })
+  readonly property var knownRows: rows.filter(function(city) { return city.offset !== null })
+  readonly property var counts: Day.workCounts(knownRows.map(function(row) { return row.offset }), Meridian.offset, work)
+  readonly property real smallCard: (width - inset * 2 - Style.space(Prefs.dayGap)) * Math.min(Prefs.daySplit, 100 - Prefs.daySplit) / 100
+  readonly property bool pairCards: smallCard >= Style.space(332)
+  readonly property var activeParts: {
+    var saved = String(Prefs.dayParts || "").trim().split(/\s+/).filter(Boolean)
+    return saved.filter(function(id) { return id !== "song" || !!Controls.player || saved.length === 1 })
+  }
+  readonly property var plan: Day.rowPlan(activeParts, Prefs.dayWide || "", pairCards)
+  readonly property int workingCount: counts[Math.floor(minute / 30)] || 0
+
+  implicitHeight: Math.min(maxPanelHeight, Math.max(Style.space(210), headerHeight + Math.min(cards.implicitHeight, Math.max(0, maxPanelHeight - headerHeight - footerHeight)) + footerHeight))
 
   // The clock stands still in a closed panel, which then costs nothing.
   property bool active: false
+  Binding { target: Load; property: "dayGraph"; value: view.active && Model.has(Prefs.dayParts, "load") }
   property int clock: 0
   Component.onCompleted: clock = Meridian.minute
   Binding on clock { when: view.active; value: Meridian.minute; restoreMode: Binding.RestoreNone }
-  // The minute being looked at; -1 follows the clock. The sun moves there and back,
-  // but it does not sweep in when the panel opens.
   property int looking: -1
   property bool moving: false
-  onActiveChanged: moving = false
+  onActiveChanged: { moving = false; if (!active) looking = -1 }
   property int turned: 0
   readonly property int minute: looking < 0 ? clock : looking
   readonly property color ink: Commons.Color.popups.text
   readonly property color accent: Meridian.accent
-  readonly property real over: scene.over
-  readonly property int inset: Style.space(26)
-  readonly property int dawn: Style.space(272)
-  readonly property int dusk: width - inset
-  readonly property var rows: !citied ? [] : Meridian.cities.filter(function(city) { return Meridian.offsets[city.zone] !== undefined })
-    .map(function(city) { return { name: city.name, zone: city.zone, lat: city.lat, lon: city.lon, offset: Meridian.offsets[city.zone] } })
-  readonly property var counts: Day.workCounts(rows.map(function(row) { return row.offset }), Meridian.offset, work)
+  readonly property real over: Sky.over(Meridian.palette)
 
-  function at(minute) { return dawn + minute / 1440 * (dusk - dawn) }
-  function shown() { looking = -1; turned = 0; keys.forceActiveFocus() }
-  function look(minutes) { moving = true; looking = Util.clamp(Math.round(minutes / 15) * 15, 0, 1425) }
-
+  function at(value) { return dawn + value / 1440 * (dusk - dawn) }
+  function shown() { body.contentY = 0; looking = -1; turned = 0; keys.forceActiveFocus() }
+  function look(value) { moving = true; looking = Util.clamp(Math.round(value / 15) * 15, 0, 1425) }
+  function partHeight(id) {
+    if (id === "cities") return Style.space(Math.max(1, rows.length) * Prefs.dayRowHeight + (Prefs.dayHeader === "off" ? 30 : 0) + 12)
+    if (id === "calendar") return Style.space(244)
+    if (id === "levels") return Style.space(84 + Prefs.levelHeight * (Controls.hasInput ? 2 : 1))
+    if (id === "song") return Style.space(Math.max(128, Prefs.mediaArt + 68))
+    return Style.space(Day.cardHeight(id))
+  }
+  function stackHeight() {
+    var height = 0
+    plan.forEach(function(row) {
+      var rowHeight = 0
+      row.ids.forEach(function(id) { rowHeight = Math.max(rowHeight, partHeight(id)) })
+      height += rowHeight
+    })
+    if (plan.length > 1) height += (plan.length - 1) * Style.space(Prefs.dayGap)
+    return height
+  }
   function dateText(days, format) {
     return new Date(Meridian.year, Meridian.month, Meridian.day + days, 12).toLocaleString(Meridian.locale, format)
   }
@@ -57,265 +87,313 @@ Item {
     var hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60)
     return hours && rest ? strings.t("hoursMinutes").arg(hours).arg(rest) : hours ? strings.t("hours").arg(hours) : strings.t("minutes").arg(rest)
   }
-
-  // What the sun does next, or how far from now the hand is.
   readonly property string sunText: {
-    if (looking >= 0 && looking !== clock)
-      return strings.t(looking > clock ? "ahead" : "ago").arg(spanText(Math.abs(looking - clock)))
+    if (looking >= 0 && looking !== clock) return strings.t(looking > clock ? "ahead" : "ago").arg(spanText(Math.abs(looking - clock)))
     var sun = Meridian.sunTimes, now = clock
-    if (sun.rise === null) return ""
+    if (sun.rise === null) return strings.t("day.daylight.polar")
     if (now < sun.rise) return strings.t("sunriseIn").arg(spanText(sun.rise - now))
     if (now < sun.set) return strings.t("sunsetIn").arg(spanText(sun.set - now))
     return strings.t("sunsetAgo").arg(spanText(now - sun.set))
   }
-
   function copyTimes() {
-    var text = rows.map(function(row) {
+    var text = knownRows.map(function(row) {
       var there = Day.there(view.minute, row.offset, Meridian.offset)
       return Meridian.clockText(there.minute) + " " + row.name + " (" + view.dateText(there.days, "ddd d MMM") + ")"
     }).join(" · ")
-    Quickshell.execDetached(["wl-copy", "--", text])
-    copied.restart()
+    if (text) { Quickshell.execDetached(["wl-copy", "--", text]); copied.restart() }
   }
   Timer { id: copied; interval: 1600 }
 
-  Ui.PanelKeyCatcher {
+  Page {
     id: keys
     anchors.fill: parent
-    onCloseRequested: view.looking < 0 ? view.host.close() : view.looking = -1
+    customNavigation: true
+    onLeave: {
+      if (view.looking >= 0) view.shown()
+      else if (Meridian.cursor) Meridian.cursor = null
+      else view.host.close()
+    }
     onTabRequested: function(direction) { view.host.switchPanel(direction) }
+    onBare: view.copyTimes()
     onMoveRequested: function(dx, dy) {
+      if (Meridian.cursor || keys.shiftHeld) { keys.go(dx, dy); return }
       if (dx) view.look(view.minute + dx * (view.looking < 0 ? 15 : 30))
-      else view.turned += dy
-    }
-    onActivateRequested: view.copyTimes()
-
-    // ---- the sky over this place
-    SkyScene {
-      id: scene
-      width: parent.width
-      height: Style.space(262)
-      now: view.minute / 1440
-      horizon: Style.space(196)
-      track: Qt.size(view.dawn, view.dusk)
-      lift: Style.space(150)
-      radius: Math.max(0, Meridian.radius - 1)
-      Behavior on now { enabled: view.moving; NumberAnimation { duration: Look.time(view.looking < 0 ? 260 : 90); easing.type: Easing.OutCubic } }
+      else if (view.dated) view.turned += dy
+      else keys.go(dx, dy)
     }
 
-    Label {
-      id: time
-      x: view.inset - Style.space(4)
-      y: Style.space(20)
-      text: Meridian.clockText(view.minute)
-      font { pixelSize: Style.space(Prefs.hours === "12" ? 54 : 76); weight: Font.Light; letterSpacing: -Style.space(3); features: ({ tnum: 1 }) }
-    }
-    Column {
-      x: view.inset
-      anchors.top: time.bottom
-      anchors.topMargin: -Style.space(4)
-      spacing: Style.space(3)
-      Label { text: view.dateText(0, "dddd"); font { pixelSize: Style.font.heading; weight: Font.DemiBold } }
-      Label { text: view.dateText(0, "d MMMM yyyy"); opacity: view.over }
-      Label {
-        text: view.strings.t("week").arg(Meridian.week)
-          .arg(Day.dayOfYear(Meridian.year, Meridian.month, Meridian.day))
-        font.pixelSize: Style.font.bodySmall
-        opacity: view.over
-      }
-    }
-    Label {
-      anchors { right: parent.right; rightMargin: view.inset; top: parent.top; topMargin: Style.space(22) }
-      text: view.sunText
-      opacity: view.over
-      font.weight: Font.Medium
-    }
-
-    // Sunrise, noon and sunset, each under its place on the path.
-    Repeater {
-      model: Meridian.sunTimes.rise === null ? [["noon", Meridian.sunTimes.noon]] : [["sunrise", Meridian.sunTimes.rise], ["noon", Meridian.sunTimes.noon], ["sunset", Meridian.sunTimes.set]]
-      Row {
-        required property var modelData
-        x: Math.round(Util.clamp(view.at(modelData[1]) - width / 2, view.dawn, view.dusk - width))
-        y: Style.space(208)
-        spacing: Style.space(6)
-        Label { text: view.strings.t(parent.modelData[0]); font.pixelSize: Style.font.bodySmall; opacity: Meridian.soft }
-        Label { text: Meridian.clockText(parent.modelData[1]); font { pixelSize: Style.font.bodySmall; weight: Font.DemiBold; features: ({ tnum: 1 }) } }
-      }
-    }
-
-    // ---- the hours, and how many cities are at work in each
+    // --- Full sky, compact ribbon, or no header.
     Item {
-      id: ruler
-      y: Style.space(236)
-      width: parent.width
-      height: Style.space(30)
-      Repeater {
-        model: 9
+      id: header
+      width: view.width
+      height: view.headerHeight
+      visible: height > 0
+
+      SkyScene {
+        id: scene
+        visible: Prefs.dayHeader === "full"
+        width: parent.width
+        height: parent.height
+        now: view.minute / 1440
+        horizon: height * 0.70
+        track: Qt.size(view.dawn, view.dusk)
+        lift: height * 0.52
+        radius: Math.max(0, Meridian.radius - 1)
+        Behavior on now { enabled: view.moving; NumberAnimation { duration: Look.time(view.looking < 0 ? 260 : 90); easing.type: Easing.OutCubic } }
+      }
+
+      Label {
+        id: time
+        x: view.inset - Style.space(4)
+        y: Prefs.dayHeader === "full" ? Style.space(12) : Style.space(7)
+        width: Math.max(1, view.dawn - x - Style.space(10))
+        height: Math.min(implicitHeight, header.height - Style.space(Prefs.dayHeader === "full" ? 59 : 25))
+        fontSizeMode: Text.Fit
+        minimumPixelSize: Style.space(20)
+        text: Meridian.clockText(view.minute)
+        font {
+          pixelSize: Style.space(Math.min(Prefs.hours === "12" ? 54 : 67, header.height * (Prefs.dayHeader === "full" ? 0.36 : 0.46)) * Prefs.dayClockScale / 100)
+          weight: Font.Light
+          letterSpacing: -Style.space(3)
+          features: ({ tnum: 1 })
+        }
+      }
+      Column {
+        x: view.inset
+        anchors.top: time.bottom
+        anchors.topMargin: -Style.space(3)
+        spacing: Style.space(1)
+        Label { text: view.dateText(0, "dddd"); font { pixelSize: Style.font.bodySmall; weight: Font.DemiBold } }
+        Label { visible: Prefs.dayHeader === "full"; text: view.dateText(0, "d MMMM yyyy"); opacity: view.over; font.pixelSize: Style.font.caption }
         Label {
-          required property int index
-          x: Math.round(Util.clamp(view.at(index * 180) - width / 2, view.dawn, view.dusk - width))
-          text: Prefs.hours === "12" ? (index * 3 % 12 || 12) + (index % 8 < 4 ? "a" : "p") : index * 3
-          opacity: Meridian.faint
-          font { pixelSize: Style.font.caption; features: ({ tnum: 1 }) }
+          visible: Prefs.dayHeader === "full"
+          text: view.strings.t("week").arg(Meridian.week).arg(Day.dayOfYear(Meridian.year, Meridian.month, Meridian.day))
+          opacity: view.over
+          font.pixelSize: Style.font.caption
         }
       }
-      Repeater {
-        model: view.citied ? view.counts : []
-        Rectangle {
-          required property int index
-          required property int modelData
-          readonly property real share: view.rows.length ? modelData / view.rows.length : 0
-          x: Math.round(view.at(index * 30))
-          width: Math.round(view.at(index * 30 + 30)) - x - 1
-          height: Style.space(3)
-          y: ruler.height - height - Style.space(5)
-          radius: 1
-          color: modelData ? view.accent : view.ink
-          opacity: modelData ? 0.18 + 0.82 * share * share : 0.07
-        }
+      Label {
+        anchors { right: parent.right; rightMargin: view.inset; top: parent.top; topMargin: Style.space(Prefs.dayHeader === "full" ? 20 : 16) }
+        text: view.sunText
+        width: Math.max(0, parent.width - view.dawn - view.inset)
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideRight
+        opacity: view.over
+        font { pixelSize: Style.font.bodySmall; weight: Font.Medium }
       }
-    }
-
-    // ---- the cities
-    Column {
-      id: cities
-      anchors.top: ruler.bottom
-      width: parent.width
 
       Repeater {
-        model: view.rows
+        model: Prefs.dayHeader !== "full" ? [] : Meridian.sunTimes.rise === null ? [["noon", Meridian.sunTimes.noon]] : [["sunrise", Meridian.sunTimes.rise], ["noon", Meridian.sunTimes.noon], ["sunset", Meridian.sunTimes.set]]
         Item {
-          id: city
           required property var modelData
-          readonly property var there: Day.there(view.minute, modelData.offset, Meridian.offset)
-          readonly property bool atWork: there.minute >= view.work[0] && there.minute < view.work[1]
-          readonly property bool awake: there.minute >= Day.AWAKE[0] && there.minute < Day.AWAKE[1]
-          width: cities.width
-          height: Style.space(34)
-
+          x: Math.round(Util.clamp(view.at(modelData[1]) - width / 2, view.dawn, view.dusk - width))
+          y: header.height * 0.62 - Style.space(28)
+          width: solarWords.implicitWidth + Style.space(10)
+          height: solarWords.implicitHeight + Style.space(4)
           Rectangle {
-            x: view.inset; width: Style.space(6); height: width; radius: width / 2
-            anchors.verticalCenter: parent.verticalCenter
-            color: city.atWork ? view.accent : view.ink
-            opacity: city.atWork ? 1 : city.awake ? 0.5 : 0.16
+            anchors.fill: parent
+            radius: Style.space(5)
+            color: Look.card
+            opacity: 0.62
           }
+          Row {
+            id: solarWords
+            anchors.centerIn: parent
+            spacing: Style.space(5)
+            Label { text: view.strings.t(parent.parent.modelData[0]); color: view.ink; font.pixelSize: Style.font.caption; opacity: 1 }
+            Label { text: Meridian.clockText(parent.parent.modelData[1]); color: view.ink; font { pixelSize: Style.font.caption; weight: Font.DemiBold; features: ({ tnum: 1 }) } }
+          }
+        }
+      }
+
+      Item {
+        id: ruler
+        y: header.height - Style.space(28)
+        width: parent.width
+        height: Style.space(28)
+        Repeater {
+          model: 9
           Label {
-            x: view.inset + Style.space(16)
-            width: Style.space(112)
-            anchors.verticalCenter: parent.verticalCenter
-            elide: Text.ElideRight
-            text: city.modelData.name
-            font.weight: Font.Medium
-            opacity: city.awake ? 1 : Meridian.soft
+            required property int index
+            x: Math.round(view.at(index * 180) - width / 2)
+            text: Prefs.hours === "12" ? (index * 3 % 12 || 12) + (index < 4 || index === 8 ? "a" : "p") : index * 3
+            opacity: Meridian.faint
+            font { pixelSize: Style.font.caption; features: ({ tnum: 1 }) }
           }
-          Label {
-            id: clockThere
-            x: view.inset + Style.space(132)
-            anchors.verticalCenter: parent.verticalCenter
-            text: Meridian.clockText(city.there.minute)
-            opacity: city.awake ? 1 : Meridian.soft
-            font { pixelSize: Style.font.heading; weight: Font.DemiBold; features: ({ tnum: 1 }) }
+        }
+        Repeater {
+          model: view.knownRows.length ? view.counts : []
+          Rectangle {
+            required property int index
+            required property int modelData
+            x: Math.round(view.at(index * 30))
+            width: Math.max(0, Math.round(view.at(index * 30 + 30)) - x - 1)
+            height: Style.space(3)
+            y: ruler.height - height - Style.space(4)
+            radius: height / 2
+            color: modelData ? view.accent : view.ink
+            opacity: modelData ? 0.2 + 0.8 * modelData / Math.max(1, view.knownRows.length) : 0.07
           }
-          Label {
-            anchors { left: clockThere.right; leftMargin: Style.space(8); baseline: clockThere.baseline }
-            // The weekday matters more than the distance once it differs.
-            text: city.there.days !== 0 ? view.dateText(city.there.days, "ddd") : Day.offsetText(city.modelData.offset, Meridian.offset)
-            opacity: Meridian.soft
-            font.pixelSize: Style.font.bodySmall
+        }
+      }
+      MouseArea {
+        id: headerTimeline
+        x: view.dawn
+        y: ruler.y
+        width: Math.max(0, view.dusk - view.dawn)
+        height: ruler.height
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onPositionChanged: function(mouse) { if (Meridian.pointed(headerTimeline)) view.look(mouse.x / width * 1440) }
+        onExited: view.looking = -1
+        onClicked: view.copyTimes()
+      }
+    }
+
+    // --- Ordered content. The row planner only changes packing, never the saved order.
+    Flickable {
+      id: body
+      anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: footer.top }
+      clip: true
+      contentWidth: width
+      contentHeight: cards.implicitHeight
+      interactive: contentHeight > height
+      boundsBehavior: Flickable.StopAtBounds
+      flickDeceleration: 5000
+      Wheel { area: body }
+      Column {
+        id: cards
+        x: view.inset
+        width: Math.max(0, body.width - view.inset * 2)
+        spacing: Style.space(Prefs.dayGap)
+        Repeater {
+          model: view.plan
+          height: view.stackHeight()
+          implicitHeight: height
+          Item {
+            id: cardRow
+            required property var modelData
+            readonly property real gap: Style.space(Prefs.dayGap)
+            readonly property real rowHeight: Math.max.apply(null, modelData.ids.map(function(id) { return view.partHeight(id) }))
+            width: cards.width
+            height: rowHeight
+            Row {
+              id: rowLayout
+              width: parent.width
+              height: parent.height
+              spacing: cardRow.modelData.ids.length > 1 ? cardRow.gap : 0
+              Repeater {
+                model: cardRow.modelData.ids
+                DayContent {
+                  required property int index
+                  required property string modelData
+                  readonly property bool paired: cardRow.modelData.ids.length > 1
+                  width: paired
+                    ? index === 0 ? (rowLayout.width - rowLayout.spacing) * Prefs.daySplit / 100 : (rowLayout.width - rowLayout.spacing) * (100 - Prefs.daySplit) / 100
+                    : rowLayout.width
+                  height: cardRow.rowHeight
+                  kind: modelData
+                  context: view
+                  host: view.host
+                  strings: view.strings
+                  active: view.active
+                }
+              }
+            }
           }
-          SkyShader {
-            x: view.dawn
-            width: view.dusk - view.dawn
-            height: parent.height
-            fragmentShader: Qt.resolvedUrl("../sky/strip.frag.qsb")
-            // A city without a place on the map gets the equator's day.
-            sun: Meridian.sunOver(city.modelData.lat === null ? 0 : city.modelData.lat, city.modelData.lon === null ? city.modelData.offset / 4 : city.modelData.lon)
-            readonly property real shift: (city.modelData.offset - Meridian.offset) / 1440
-            readonly property size work: Qt.size(view.work[0] / 1440, view.work[1] / 1440)
-          }
+        }
+        Label {
+          visible: view.plan.length === 0
+          width: cards.width
+          height: Style.space(72)
+          verticalAlignment: Text.AlignVCenter
+          text: view.strings.t("day.empty")
+          opacity: Meridian.soft
         }
       }
     }
 
-    // The hand: from the sun down through every city.
-    Rectangle {
-      readonly property real sunY: scene.horizon - Sky.height(Meridian.sun, scene.now * 1440) * scene.lift
-      x: Math.round(view.dawn + scene.now * (view.dusk - view.dawn))
-      y: Math.min(sunY + Style.space(12), scene.horizon)
-      width: 1
-      height: ruler.y + Style.space(18) - y
-      gradient: Gradient {
-        GradientStop { position: 0; color: Util.alpha(view.ink, 0) }
-        GradientStop { position: 1; color: Util.alpha(view.ink, 0.5) }
-      }
-    }
-    Rectangle {
-      readonly property real reach: ruler.y + Style.space(18)
-      x: Math.round(view.dawn + scene.now * (view.dusk - view.dawn)) - 1
-      y: reach
-      width: 2
-      height: cities.y + cities.height - reach
-      radius: 1
-      color: view.ink
-      opacity: 0.9
-    }
-    Rectangle {
-      visible: view.looking >= 0
-      x: Math.round(view.at(view.clock))
-      y: ruler.y + Style.space(18)
-      width: 1
-      height: cities.y + cities.height - y
-      color: view.ink
-      opacity: 0.35
-    }
-
-    MouseArea {
-      id: timeline
-      x: view.dawn
-      width: view.dusk - view.dawn
-      height: cities.y + cities.height
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onPositionChanged: function(mouse) { if (Meridian.pointed(timeline)) view.look(mouse.x / width * 1440) }
-      onExited: view.looking = -1
-      onClicked: view.copyTimes()
-    }
-
-    // ---- this month and the next two
-    Row {
-      id: calendar
-      x: view.inset
-      anchors.top: cities.bottom
-      anchors.topMargin: Style.space(18)
-      visible: view.dated
-      spacing: Style.space(34)
-      // Fewer months stay as wide as they are, at the start of the row.
-      readonly property real cell: ((view.width - view.inset * 2 - spacing * 2) / 3 - (Prefs.weekNumbers ? Style.space(24) : 0)) / 7
-
-      Repeater {
-        model: Prefs.dayMonths
-        Month { required property int index; months: view.turned + index; cell: calendar.cell; accent: view.accent }
+    Connections {
+      target: Meridian
+      enabled: view.active
+      function onCursorChanged() {
+        var item = Meridian.cursor, inside = false
+        for (var parent = item; parent; parent = parent.parent) if (parent === body.contentItem) { inside = true; break }
+        if (!inside) return
+        var at = item.mapToItem(body.contentItem, 0, 0)
+        if (at.y < body.contentY) body.contentY = Math.max(0, at.y - Style.space(12))
+        else if (at.y + item.height > body.contentY + body.height) body.contentY = Math.min(body.contentHeight - body.height, at.y + item.height - body.height + Style.space(12))
       }
     }
 
-    Press {
-      id: edit
-      anchors { left: parent.left; leftMargin: view.inset - Style.space(8); bottom: parent.bottom; bottomMargin: Style.space(8) }
-      width: editing.x + editing.width + Style.space(10)
-      height: Style.space(28)
-      onPressed: Meridian.openAt("settings", "cities")
-      Rectangle { anchors.fill: parent; radius: Style.space(9); color: view.ink; opacity: edit.held ? 0.10 : 0 }
-      Icon { x: Style.space(8); anchors.verticalCenter: parent.verticalCenter; size: Style.space(13); text: Icons.city; opacity: Meridian.soft }
-      Label { id: editing; x: Style.space(27); anchors.verticalCenter: parent.verticalCenter; text: view.strings.t("cities.edit"); opacity: edit.held ? 1 : Meridian.soft; font.pixelSize: Style.font.bodySmall }
-    }
-    Label {
-      anchors { right: parent.right; rightMargin: view.inset; bottom: parent.bottom; bottomMargin: Style.space(14) }
-      readonly property int working: view.counts[Math.floor(view.minute / 30)] || 0
-      text: copied.running ? view.strings.t("copied") : view.looking < 0 ? view.strings.t("hint")
-        : working ? view.strings.tn("atWork", working).arg(working) : view.strings.t("atWork.none")
-      opacity: copied.running ? 1 : Meridian.faint
-      font.pixelSize: Style.font.bodySmall
+    // --- Always reachable controls, including the direct calendar replacement path.
+    Item {
+      id: footer
+      anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+      height: view.footerHeight
+      Rectangle {
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 1
+        color: view.ink
+        opacity: 0.09
+      }
+      Press {
+        id: editCities
+        visible: controls.x > width + x + Style.space(8)
+        x: view.inset - Style.space(5)
+        y: Style.space(8)
+        width: editLabel.implicitWidth + Style.space(32)
+        height: Style.space(32)
+        onPressed: Meridian.openAt("settings", "cities")
+        Rectangle { anchors.fill: parent; radius: Style.space(10); color: view.ink; opacity: parent.held ? 0.13 : 0 }
+        Icon { x: Style.space(8); anchors.verticalCenter: parent.verticalCenter; text: Icons.city; size: Style.space(14); opacity: parent.held ? 1 : Meridian.soft }
+        Label { id: editLabel; x: Style.space(27); anchors.verticalCenter: parent.verticalCenter; text: view.strings.t("cities.edit"); opacity: parent.held ? 1 : Meridian.soft; font.pixelSize: Style.font.bodySmall }
+      }
+      Label {
+        id: status
+        x: editCities.x + editCities.width + Style.space(8)
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(0, controls.x - x - Style.space(10))
+        visible: width > Style.space(110) && (view.citied || view.looking >= 0)
+        text: view.looking >= 0
+          ? view.knownRows.length === 0 ? view.strings.t("hint")
+            : view.workingCount ? view.strings.tn("atWork", view.workingCount).arg(view.workingCount) : view.strings.t("atWork.none")
+          : view.strings.t(view.dated ? "day.keyboard" : "day.keyboard.timeline")
+        elide: Text.ElideRight
+        opacity: Meridian.faint
+        font.pixelSize: Style.font.caption
+      }
+      Row {
+        id: controls
+        anchors { right: parent.right; rightMargin: view.inset; verticalCenter: parent.verticalCenter }
+        spacing: Style.space(5)
+        Button_ { visible: view.looking >= 0; text: view.strings.t("day.now"); onPressed: view.shown() }
+        Button_ {
+          visible: view.dated
+          text: view.strings.t("day.replaceCalendar")
+          onPressed: Meridian.openAt("settings", "day", "replace:calendar")
+        }
+        Button_ {
+          text: view.strings.t("day.header.label").arg(view.strings.t("day.header." + Prefs.dayHeader))
+          onPressed: Prefs.put("dayHeader", Prefs.dayHeader === "full" ? "ribbon" : Prefs.dayHeader === "ribbon" ? "off" : "full")
+        }
+        Press {
+          id: customize
+          width: customizeLabel.implicitWidth + Style.space(45)
+          height: Style.space(34)
+          onPressed: Meridian.openAt("settings", "day")
+          Rectangle { anchors.fill: parent; radius: Style.space(11); color: view.accent; opacity: parent.down ? 0.76 : 1 }
+          Icon { x: Style.space(10); anchors.verticalCenter: parent.verticalCenter; text: Icons.tune; size: Style.space(14); plain: true; color: Meridian.accentInk }
+          Label { id: customizeLabel; x: Style.space(31); anchors.verticalCenter: parent.verticalCenter; text: view.strings.t("day.customize"); color: Meridian.accentInk; font.weight: Font.DemiBold }
+        }
+      }
+      Label {
+        visible: copied.running
+        anchors { right: parent.right; rightMargin: view.inset; top: parent.top; topMargin: -Style.space(20) }
+        text: view.strings.t("copied")
+        opacity: 0.9
+        font.pixelSize: Style.font.caption
+      }
     }
   }
 }

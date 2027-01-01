@@ -23,24 +23,71 @@ Column {
   property int at: -1
   readonly property var entry: layout && section && layout[section][at] || null
   property string adding: ""       // the section something new goes into
+  property string placement: ""
+  property string pin: ""
+  readonly property string located: pin && layout ? Items.SECTIONS.find(function(zone) {
+    return page.layout[zone].some(function(item) { return item.id === Items.HOME && item.part === page.pin })
+  }) || "" : ""
+  function place(spot) {
+    pin = /^pin:(focus|daylight|countdown|song|pulse)$/.test(spot) ? spot.slice(4) : ""
+    return pin ? pinRow : null
+  }
+  function pinAt(zone) {
+    if (!pin || !layout) return
+    if (!located) become(Items.add(layout, zone, { id: Items.HOME, part: pin }))
+    var index = layout[zone].findIndex(function(item) { return item.id === Items.HOME && item.part === page.pin })
+    pin = ""
+    pick(zone, index)
+  }
+  property var previousLayout: null
+  property string gesture: ""
+  property var gestureStart: null
+  property bool gestureRecorded: false
   property var catalogue: []
+  readonly property var styleDefaults: ({ treatment: Prefs.barItemTreatment, pad: Prefs.barItemPad, radius: Prefs.barItemRadius, fill: Prefs.barItemFill, outline: Prefs.barItemOutline, icon: Prefs.barItemIcon, gap: Prefs.barItemGap })
+  readonly property var proposed: placement && layout ? Items.arrange(layout, placement) : layout
+  readonly property var changeList: placement && layout ? Items.arrangementChanges(layout, proposed) : ({ added: [], moved: [] })
   spacing: Style.space(8)
 
   // ---- the file
   FileView { id: file; path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: page.take() }
   function take() { var next = Items.read(file.text()); if (next && !save.running && !writer.running && !Model.same(next, layout)) { past = []; future = []; layout = next; section = ""; at = -1 } }
-  Timer { id: save; interval: 500; onTriggered: { writer.command = ["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(page.layout)]; writer.running = true } }
+  Timer { id: save; interval: 500; onTriggered: { if (page.gesture !== "") { restart(); return }; writer.command = ["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(page.layout)]; writer.running = true } }
   Process { id: writer; onExited: file.reload() }
-  onActiveChanged: if (!active && save.running) { save.stop(); save.triggered() }
-  Component.onDestruction: if (save.running) { save.stop(); Quickshell.execDetached(["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(layout)]) }
+  onActiveChanged: if (!active) { if (gesture !== "") endGesture(true); if (save.running) { save.stop(); save.triggered() } }
+  Component.onDestruction: if (save.running) { save.stop(); Quickshell.execDetached(["bash", Meridian.path(Qt.resolvedUrl("items.sh")), JSON.stringify(gesture !== "" && gestureStart ? gestureStart : layout)]) }
   Process { running: true; command: ["omarchy-plugin-catalog"]; stdout: StdioCollector { onStreamFinished: { try { page.catalogue = JSON.parse(text) } catch (error) {} } } }
 
-  function become(next) { if (Model.same(next, layout)) return; past = past.slice(-39).concat([layout]); future = []; layout = next; save.restart() }
+  function become(next, grouped) {
+    if (Model.same(next, layout)) return
+    if (grouped && grouped === gesture) {
+      if (!gestureRecorded) { past = past.slice(-39).concat([gestureStart]); gestureRecorded = true }
+    } else past = past.slice(-39).concat([layout])
+    future = []; layout = next; save.restart()
+  }
+  function beginGesture(name) { gesture = "item-" + section + "-" + at + "-" + name; gestureStart = layout; gestureRecorded = false }
+  function endGesture(canceled) {
+    if (canceled && gestureRecorded) {
+      layout = gestureStart
+      past = past.length && Model.same(past[past.length - 1], gestureStart) ? past.slice(0, -1) : past
+      save.restart()
+    }
+    gesture = ""; gestureStart = null; gestureRecorded = false
+  }
   function recall(next) { layout = next; section = ""; at = -1; adding = ""; save.restart() }
   function undo() { if (!past.length) return; future = future.concat([layout]); recall(past[past.length - 1]); past = past.slice(0, -1) }
   function redo() { if (!future.length) return; past = past.concat([layout]); recall(future[future.length - 1]); future = future.slice(0, -1) }
   function set(some) { if (entry) become(Items.change(layout, section, at, some)) }
-  function pick(name, index) { adding = ""; section = name; at = index }
+  function style(key) { return Items.styleValue(entry, key, styleDefaults[key]) }
+  function setStyle(key, value) { if (entry && entry.id === Items.HOME) become(Items.changeStyle(layout, section, at, key, value), gesture) }
+  function resetStyle(key) { if (entry && entry.id === Items.HOME) become(Items.changeStyle(layout, section, at, key, null)) }
+  function applyPlacement() { if (!placement || !layout) return; var next = proposed; if (Model.same(next, layout)) { placement = ""; return }; previousLayout = layout; become(next); placement = "" }
+  function restorePrevious() { if (!previousLayout) return; var prior = previousLayout; previousLayout = null; become(prior) }
+  signal inspect(Item item)
+  function pick(name, index) {
+    adding = ""; section = name; at = index
+    Qt.callLater(function() { if (page.entry) page.inspect(inspector) })
+  }
   function remove(name, index) { section = ""; at = -1; become(Items.without(layout, name, index)) }
   function carry(name, index, by) { var next = Items.carry(layout, name, index, by); become(next.layout); section = next.section; at = next.at; adding = ""; Qt.callLater(function() { var row = rows.itemAt(Items.SECTIONS.indexOf(next.section)); Meridian.cursor = row ? row.chip(next.at) : null }) }
 
@@ -54,6 +101,122 @@ Column {
     if (entry.id === Items.HOME) return strings.t("part." + entry.part + ".about", "")
     var known = catalogue.filter(function(plugin) { return plugin.id === entry.id })[0]
     return known ? String(known.barWidget && known.barWidget.description || known.description || "").slice(0, 200) : ""
+  }
+  function detail(entry) {
+    if (!entry) return ""
+    if (entry.id !== Items.HOME) return ""
+    switch (entry.part) {
+    case "clock": return Meridian.clockText(Meridian.minute)
+    case "focus": return Focus.active ? Focus.display : strings.t("bar.focus.ready")
+    case "daylight": return !Meridian.here ? strings.t("bar.daylight.location") : Meridian.sunTimes.rise === null ? strings.t(Meridian.height > 0 ? "bar.daylight.polarDay" : "bar.daylight.polarNight") : strings.t(Meridian.minute < Meridian.sunTimes.rise || Meridian.minute >= Meridian.sunTimes.set ? "sunrise" : "sunset")
+    case "countdown": return Countdown.text
+    case "song": return Prefs.presentation ? strings.t("media.private") : Controls.player ? String(Controls.player.trackTitle || Controls.player.identity || "") : strings.t("bar.song.idle")
+    case "pulse": return Math.round(Load.cpuNow * 100) + "% CPU"
+    case "status": return Controls.muted ? strings.t("muted") : strings.t("bar.status.ready")
+    case "spaces": return "1 · 2 · 3"
+    default: return ""
+    }
+  }
+  function placementChanges() {
+    var lines = []
+    changeList.moved.forEach(function(move) { lines.push(strings.t("items.placement.move").arg(strings.t("part." + move.part)).arg(strings.t("section." + move.from)).arg(move.fromAt + 1).arg(strings.t("section." + move.to)).arg(move.toAt + 1)) })
+    changeList.added.forEach(function(one) { lines.push(strings.t("items.placement.add").arg(strings.t("part." + one.part)).arg(strings.t("section." + one.section))) })
+    return lines.join("\n") || strings.t("items.placements.noChanges")
+  }
+
+  Column {
+    id: pinRow
+    visible: page.pin !== "" && !!page.layout
+    width: parent.width
+    spacing: Style.space(6)
+    Heading {
+      text: !page.pin ? "" : page.located
+        ? page.strings.t("day.pinned").arg(page.strings.t("part." + page.pin)).arg(page.strings.t("section." + page.located))
+        : page.strings.t("day.pin").arg(page.strings.t("part." + page.pin))
+    }
+    Flow {
+      width: parent.width
+      spacing: Style.space(6)
+      Repeater {
+        model: !pinRow.visible ? [] : page.located ? [page.located] : Items.SECTIONS
+        Button_ {
+          required property string modelData
+          text: page.strings.t(page.located ? "day.bar.edit" : "section." + modelData)
+          onPressed: page.pinAt(modelData)
+        }
+      }
+    }
+  }
+  BarPreview {
+    width: page.width
+    layout: page.layout || ({})
+    selectedSection: page.section
+    selectedAt: page.at
+    strings: page.strings
+    labelFor: function(entry) { return page.title(entry) }
+    detailFor: function(entry) { return page.detail(entry) }
+    styleFor: function(entry) { return Items.styled(entry, page.styleDefaults) }
+    onSelected: function(section, at) { page.pick(section, at) }
+  }
+
+  // Placements are previews until Apply. They only move Meridian parts; shell plugins,
+  // custom commands and dividers retain their entries and configuration.
+  Column {
+    width: page.width
+    spacing: Style.space(7)
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      Column {
+        width: parent.width - placementTools.width - Style.space(8)
+        spacing: Style.space(3)
+        Label { text: page.strings.t("items.placements.title"); font.weight: Font.DemiBold }
+        Label { width: parent.width; text: page.strings.t("items.placements.about"); wrapMode: Text.WordWrap; opacity: Meridian.soft; font.pixelSize: Style.font.bodySmall }
+      }
+      Row {
+        id: placementTools
+        spacing: Style.space(6)
+        Button_ { visible: page.placement !== ""; text: page.strings.t("items.placements.apply"); onPressed: page.applyPlacement() }
+        Button_ { visible: !!page.previousLayout; text: page.strings.t("items.placements.restore"); onPressed: page.restorePrevious() }
+      }
+    }
+    Flow {
+      width: parent.width
+      spacing: Style.space(6)
+      Repeater {
+        model: Object.keys(Items.ARRANGEMENTS)
+        Press {
+          required property string modelData
+          enabled: !!page.layout
+          width: name.implicitWidth + Style.space(24)
+          height: Style.space(30)
+          onPressed: page.placement = page.placement === modelData ? "" : modelData
+          Rectangle { anchors.fill: parent; radius: Style.space(10); color: page.placement === modelData ? Util.alpha(Meridian.accent, 0.28) : Commons.Color.popups.text; opacity: page.placement === modelData ? 1 : held ? 0.16 : 0.08; border.width: page.placement === modelData ? 1 : 0; border.color: Meridian.accent }
+          Label { id: name; anchors.centerIn: parent; text: page.strings.t("items.placement." + modelData); color: page.placement === modelData ? Meridian.accentInk : Commons.Color.popups.text; font { pixelSize: Style.font.bodySmall; weight: Font.Medium } }
+        }
+      }
+    }
+    BarPreview {
+      visible: page.placement !== ""
+      width: page.width
+      heading: page.strings.t("items.placement.preview").arg(page.strings.t("items.placement." + page.placement))
+      layout: page.proposed || ({})
+      selectedSection: ""
+      selectedAt: -1
+      interactive: false
+      strings: page.strings
+      labelFor: function(entry) { return page.title(entry) }
+      detailFor: function(entry) { return page.detail(entry) }
+      styleFor: function(entry) { return Items.styled(entry, page.styleDefaults) }
+    }
+    Label {
+      visible: page.placement !== ""
+      width: parent.width
+      wrapMode: Text.WordWrap
+      text: page.placementChanges()
+      opacity: Meridian.soft
+      font.pixelSize: Style.font.bodySmall
+    }
   }
 
   // ---- dragging: { section, at, dx, dy, to, index }
@@ -108,7 +271,7 @@ Column {
             readonly property var one: row.list[index] || ({ id: "" })
             readonly property bool on: page.section === row.modelData && page.at === index
             readonly property bool lifted: !!page.drag && page.drag.section === row.modelData && page.drag.at === index
-            readonly property string sign: one.id !== Items.HOME ? "" : one.part === "own" ? one.sign || (one.app ? "" : Icons.star) : ({ mark: Icons.mark, spaces: Icons.spaces, title: Icons.letters, clock: Icons.clock, pulse: Icons.pulse, status: Icons.tune, song: Icons.music, divider: Icons.minus })[one.part] || ""
+            readonly property string sign: one.id !== Items.HOME ? "" : one.part === "own" ? one.sign || (one.app ? "" : Icons.star) : ({ mark: Icons.mark, spaces: Icons.spaces, title: Icons.letters, clock: Icons.clock, pulse: Icons.pulse, status: Icons.tune, song: Icons.music, focus: Icons.rocket, daylight: Icons.daylight, countdown: Icons.calendar, divider: Icons.minus })[one.part] || ""
             movable: true
             buttons: Qt.LeftButton | Qt.RightButton
             width: inside.width + Style.space(22)
@@ -187,6 +350,7 @@ Column {
 
   // ---- the one picked
   Loader {
+    id: inspector
     active: !!page.entry
     visible: active
     width: parent.width
@@ -206,6 +370,60 @@ Column {
         visible: !!page.entry && page.entry.id === "omarchy.spacer"
         title: page.strings.t("items.space")
         Dial { value: page.entry && page.entry.size !== undefined ? page.entry.size : 12; from: 0; to: 200; step: 4; text: page.strings.t("unit.px").arg(Commons.I18n.formatNumber(value)); onMoved: function(value) { page.set({ size: value }) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        wide: true
+        title: page.strings.t("items.style")
+        note: page.strings.t("items.style.about")
+        Chips {
+          width: parent.width
+          options: Items.TREATMENTS.map(function(name) { return [name, page.strings.t("items.treatment." + name)] })
+          value: page.style("treatment")
+          onChosen: function(value) { page.setStyle("treatment", value) }
+        }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.pad")
+        changed: !!page.entry && page.entry.pad !== undefined
+        onReset: page.resetStyle("pad")
+        Dial { value: page.style("pad"); from: 0; to: 24; step: 1; text: page.style("pad") + " px"; onStarted: page.beginGesture("pad"); onMoved: function(value) { page.setStyle("pad", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.radius")
+        changed: !!page.entry && page.entry.radius !== undefined
+        onReset: page.resetStyle("radius")
+        Dial { value: page.style("radius"); from: 0; to: 30; step: 1; text: page.style("radius") + " px"; onStarted: page.beginGesture("radius"); onMoved: function(value) { page.setStyle("radius", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.fill")
+        changed: !!page.entry && page.entry.fill !== undefined
+        onReset: page.resetStyle("fill")
+        Dial { value: page.style("fill"); from: 0; to: 100; step: 1; text: page.style("fill") + "%"; onStarted: page.beginGesture("fill"); onMoved: function(value) { page.setStyle("fill", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.outline")
+        changed: !!page.entry && page.entry.outline !== undefined
+        onReset: page.resetStyle("outline")
+        Dial { value: page.style("outline"); from: 0; to: 4; step: 1; text: page.style("outline") + " px"; onStarted: page.beginGesture("outline"); onMoved: function(value) { page.setStyle("outline", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.icon")
+        changed: !!page.entry && page.entry.icon !== undefined
+        onReset: page.resetStyle("icon")
+        Dial { value: page.style("icon"); from: 10; to: 32; step: 1; text: page.style("icon") + " px"; onStarted: page.beginGesture("icon"); onMoved: function(value) { page.setStyle("icon", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
+      }
+      Setting {
+        visible: !!page.entry && page.entry.id === Items.HOME && page.entry.part !== "divider"
+        title: page.strings.t("items.style.gap")
+        changed: !!page.entry && page.entry.gap !== undefined
+        onReset: page.resetStyle("gap")
+        Dial { value: page.style("gap"); from: 0; to: 20; step: 1; text: page.style("gap") + " px"; onStarted: page.beginGesture("gap"); onMoved: function(value) { page.setStyle("gap", value) }; onEnded: function(canceled) { page.endGesture(canceled) } }
       }
       Loader {
         // Made anew for each button, whose fields start with what it has.

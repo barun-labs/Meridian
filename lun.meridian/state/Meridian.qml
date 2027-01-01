@@ -121,7 +121,7 @@ Singleton {
   function place(part) {
     var focused = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
     var mine = places.filter(function(place) { return place.part === part })
-    return mine.find(function(place) { return !place.loose && place.screenName === focused }) || mine.find(function(place) { return place.loose }) || null
+    return mine.find(function(place) { return !place.loose && !place.suppressed && place.screenName === focused }) || mine.find(function(place) { return place.loose }) || null
   }
   function toggle(part) { var found = place(part); if (found) found.toggle() }
   function open(part) { var found = place(part); if (found) found.open() }

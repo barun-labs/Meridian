@@ -15,10 +15,10 @@ Ui.WidgetButton {
   readonly property var app: Apps.who(window)
   readonly property bool named: Prefs.windowTitle === "both" || Prefs.windowTitle === "app"
   readonly property string name: app && named ? app.name : ""
-  readonly property string title: !window || !app || Prefs.windowTitle === "app" || Prefs.windowTitle === "off" ? "" : Title.trim(window.title, named ? app.name : "", app.terminal)
+  readonly property string title: Prefs.presentation || !window || !app || Prefs.windowTitle === "app" || Prefs.windowTitle === "off" ? "" : Title.trim(window.title, named ? app.name : "", app.terminal)
   // Up to the middle of the bar, where the clock is; with no room left, not at all.
   readonly property real half: QsWindow.window ? QsWindow.window.width / 2 : Style.space(900)
-  readonly property int most: Math.min(Style.space(Prefs.titleWidth), half - Style.space(170) - (Meridian.spans[host.screenName + "/spaces"] || 0))
+  readonly property int most: Math.min(Style.space(host.profile && host.profile.title || Prefs.titleWidth), half - Style.space(170) - (Meridian.spans[host.screenName + "/spaces"] || 0))
   readonly property int pad: Look.pad(8)
   readonly property real before: pad + (face.visible ? face.width + pad : 0)
 

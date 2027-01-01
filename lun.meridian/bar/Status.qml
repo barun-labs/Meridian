@@ -77,7 +77,7 @@ Ui.WidgetButton {
         readonly property color ink: modelData === "battery" && Controls.low ? button.activeColor : button.foreground
         visible: is[1]
         spacing: Look.pad(3)
-        Icon { anchors.verticalCenter: parent.verticalCenter; size: mark.modelData === "bluetooth" ? Math.round(Look.icon * 0.87) : Look.icon; text: mark.is[0]; color: mark.ink; opacity: mark.is[2]; scale: button.pressScale }
+        Icon { anchors.verticalCenter: parent.verticalCenter; size: button.host.treatment === "inherit" ? (mark.modelData === "bluetooth" ? Math.round(Look.icon * 0.87) : Look.icon) : Look.sized(button.host.itemIcon); text: mark.is[0]; color: mark.ink; opacity: mark.is[2]; scale: button.pressScale }
         Words {
           visible: !button.host.vertical && mark.is[3] !== "" && (mark.modelData === "speed" || Model.has(Prefs.figures, mark.modelData))
           anchors.verticalCenter: parent.verticalCenter

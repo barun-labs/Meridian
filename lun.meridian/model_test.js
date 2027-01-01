@@ -672,3 +672,119 @@ test("every string the panels ask for is in the catalog, and none is left over",
   for (const key of new Set(asked)) assert.ok(key in strings, `missing: ${key}`)
   for (const key of Object.keys(strings)) assert.ok(code.includes(`"${key}"`) || code.includes(`"${key.split(".")[0]}.`), `unused: ${key}`)
 })
+
+const Session = require("./model/Session.js")
+const Layouts = require("./model/Layouts.js")
+test("a focus session pauses, extends, survives a restart and expires exactly once", () => {
+  const now = 1000000, session = Session.start(25, false, now)
+  assert.equal(Session.display(Session.remaining(session, now + 90001)), "23:30")
+  const paused = Session.adjust(session, "pause", now + 120000)
+  assert.equal(Session.remaining(paused, now + 9000000), 23 * 60)
+  const extended = Session.adjust(paused, "extend", now + 121000, 5)
+  const resumed = Session.adjust(extended, "resume", now + 240000)
+  assert.deepEqual(Session.read(JSON.stringify(resumed), now + 241000), resumed)
+  assert.equal(Session.remaining(resumed, resumed.end), 0)
+  assert.equal(Session.adjust(resumed, "pause", resumed.end), null)
+  assert.equal(Session.read('{"end":false,"duration":77,"left":1}', now), null)
+  assert.equal(Session.read("broken", now), null)
+})
+
+test("countdown dates validate leap days and cross year boundaries", () => {
+  assert.equal(Session.days("2028-02-29", 2028, 1, 28), 1)
+  assert.equal(Session.days("2027-02-29", 2027, 1, 1), null)
+  assert.equal(Session.days("2027-01-01", 2026, 11, 31), 1)
+  assert.equal(Session.days("2027-13-01", 2027, 0, 1), null)
+})
+
+test("layout presets, replacing and saving retain order and leave personal fields alone", () => {
+  const source = Settings.clean({ dayParts: "cities calendar", launcherPins: ["test.app"], focusMinutes: 45, dayWidth: 560 })
+  assert.equal(Layouts.replace(source.dayParts, "calendar", "focus"), "cities focus")
+  assert.equal(Layouts.replace("song cities calendar", "calendar", "song"), "cities song")
+  assert.equal(Layouts.replace("calendar", "calendar", ""), "")
+  const rows = Layouts.catalogue([], { t: key => key })
+  assert.equal(rows.length, 7)
+  for (const row of rows) {
+    const next = Settings.patch(source, row.values)
+    assert.equal(next.dayParts, row.values.dayParts)
+    assert.equal(next.launcherPins, source.launcherPins)
+    assert.equal(next.focusMinutes, 45)
+  }
+  const saved = Settings.one("layouts", [{ name: "One", values: source }, { name: "One", values: {} }, null])
+  assert.equal(saved.length, 1)
+  assert.deepEqual(saved[0].values, Settings.layout(source))
+  assert.equal(saved[0].values.launcherPins, undefined)
+  assert.equal(Settings.clean({dayParts:""}).dayParts, "")
+  assert.equal(Settings.one("dayParts","unknown song song levels"),"song levels")
+  assert.deepEqual(Settings.one("starred", ["dayWidth", "dayWidth", "fake", "layouts", "barGlass"]), ["dayWidth", "barGlass"])
+})
+
+test("automatic layout periods handle midnight, skipped sun and exact boundaries", () => {
+  const sun = { rise: 420, set: 1170 }
+  assert.equal(Layouts.period("solar", 419, sun), "dark")
+  assert.equal(Layouts.period("solar", 420, sun), "light")
+  assert.equal(Layouts.period("solar", 1170, sun), "dark")
+  assert.equal(Layouts.period("hours", 23 * 60, sun, 20, 6), "light")
+  assert.equal(Layouts.period("solar", 450, { rise: null, set: null }), "")
+  assert.equal(Layouts.period("off", 450, sun), "")
+})
+
+test("portable looks exclude personal and executable settings, even for hand-edited imports", () => {
+  const source = Settings.clean({ barSize: 38, levelStyle: "blocks", iconPack: "Tela-circle", ownKeys: [{ chord:"SUPER + Q",run:"ignored" }], logoPicture: "/private", countdownLabel: "private event", spaceLabels:"private workspace" })
+  const text = Settings.portable(source, "bar panels style windows")
+  assert.doesNotMatch(text, /private|iconPack|ownKeys|launcherPins|appIcons|winGaps|starred|layouts|cities":/)
+  const preview = Settings.unpack(text, "bar")
+  assert.equal(preview.values.barSize, 38)
+  assert.equal(preview.values.levelStyle, undefined)
+  assert.equal(Settings.unpack('{"meridian":1,"values":{"barSize":900}}', "bar"), null)
+  assert.equal(Settings.unpack('{"meridian":1,"values":{"ownKeys":[]}}', "bar"), null)
+  assert.equal(Settings.unpack('{"meridian":9,"values":{"barSize":42}}', "bar"), null)
+  assert.equal(Settings.unpack("x".repeat(16385), "bar"), null)
+})
+
+test("bar presets retain third-party plugins, repeated widgets and private settings", () => {
+  const clock = { id: Items.HOME, part: "clock", pad: 6 }
+  const other = { id: Items.HOME, part: "clock", radius: 8 }
+  const custom = { id: Items.HOME, part: "own", run: "example" }
+  const tray = { id: "omarchy.tray", key: "value" }
+  const before = { left: [clock, custom], centerBegin: [], center: [other], centerEnd: [], right: [tray], tray: [] }
+  for (const name of Object.keys(Items.ARRANGEMENTS)) {
+    const after = Items.arrange(before, name)
+    assert.deepEqual(after.center, [clock, other])
+    assert.ok(after.left.includes(custom) && after.right.includes(tray))
+    assert.deepEqual(Items.arrange(after, name), after)
+  }
+  const edited = Items.changeStyle(before, "left", 0, "pad", 999)
+  assert.equal(edited.left[0].pad, 24)
+  assert.equal(before.left[0].pad, 6)
+  assert.equal(Items.changeStyle(edited, "left", 0, "pad", null).left[0].pad, undefined)
+  assert.equal(Items.changeStyle(before, "left", 0, "run", "other"), before)
+})
+
+test("paired Day cards preserve order, full rows and narrow displays", () => {
+  const parts = "cities focus pins levels load calendar"
+  assert.deepEqual(Day.rowPlan(parts, "levels", true).map(row => row.ids),
+    [["cities"], ["focus", "pins"], ["levels"], ["load"], ["calendar"]])
+  assert.deepEqual(Day.rowPlan(parts, "", false).map(row => row.ids), parts.split(" ").map(id => [id]))
+  assert.deepEqual(Day.rowPlan("", "", true), [])
+})
+
+test("today's meeting must fit in every zone, including fractional offsets", () => {
+  const work = [9 * 60, 18 * 60]
+  const cities = [{ offset: 345 }, { offset: 480 }]
+  const slot = Day.nextOverlap(cities, 480, 600, work, 45, 2027, 0, 1)
+  assert.equal(slot.start, 675)
+  assert.equal(slot.end, 720)
+  assert.equal(Day.nextOverlap(cities, 480, 1060, work, 30, 2027, 0, 1), null)
+  assert.equal(Day.nextOverlap(cities, 480, 600, work, 45, 2027, 0, 2), null)
+  assert.equal(Day.nextOverlap([...cities, { offset: -360 }], 480, 600, work, 30, 2027, 0, 1), null)
+})
+
+test("device pins and display rules stay on their machine", () => {
+  const config = Settings.clean({
+    soundPins: ["old", "speaker", "speaker", "headphones"],
+    screenOptions: [{ name: "desk", hours: "bad", density: 220, hide: "song song unknown", title: 10000 }, { name: "desk" }]
+  })
+  assert.deepEqual(config.soundPins, ["speaker", "headphones"])
+  assert.deepEqual(config.screenOptions, [{ name: "desk", hours: "auto", density: 125, hide: "song", title: 1200 }])
+  assert.doesNotMatch(Settings.portable(config, "bar panels"), /speaker|headphones|screenOptions|soundPins/)
+})

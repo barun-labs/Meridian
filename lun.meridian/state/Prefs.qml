@@ -131,6 +131,17 @@ Singleton {
   readonly property int songWidth: values.songWidth
   readonly property bool songCover: values.songCover
   readonly property bool songKeys: values.songKeys
+  readonly property string barItemTreatment: values.barItemTreatment
+  readonly property int barItemPad: values.barItemPad
+  readonly property int barItemRadius: values.barItemRadius
+  readonly property int barItemFill: values.barItemFill
+  readonly property int barItemOutline: values.barItemOutline
+  readonly property int barItemIcon: values.barItemIcon
+  readonly property int barItemGap: values.barItemGap
+  readonly property bool barFocusClock: values.barFocusClock
+  readonly property string screenOptionsText: encoded("screenOptions")
+  readonly property var screenOptions: JSON.parse(screenOptionsText)
+  readonly property bool presentation: values.presentation
   readonly property string launcherPlace: values.launcherPlace
   readonly property int launcherWidth: values.launcherWidth
   readonly property bool launcherInstant: values.launcherInstant
@@ -149,12 +160,48 @@ Singleton {
   readonly property string launcherOrder: values.launcherOrder
   readonly property string launcherFinds: values.launcherFinds
   readonly property string webSearch: values.webSearch
+  readonly property string soundPinsText: encoded("soundPins")
+  readonly property var soundPins: JSON.parse(soundPinsText)
   readonly property string controlParts: values.controlParts
   readonly property string controlSwitches: values.controlSwitches
   readonly property string controlLevels: values.controlLevels
   readonly property int controlWidth: values.controlWidth
   readonly property int controlRow: values.controlRow
+  readonly property int controlTileHeight: values.controlTileHeight
+  readonly property int controlSize: values.controlSize
+  readonly property int controlIcons: values.controlIcons
+  readonly property bool controlLabels: values.controlLabels
+  readonly property int controlGap: values.controlGap
+  readonly property int controlInset: values.controlInset
+  readonly property int levelHeight: values.levelHeight
+  readonly property string levelStyle: values.levelStyle
+  readonly property int levelTrack: values.levelTrack
+  readonly property int mediaArt: values.mediaArt
   readonly property string dayParts: values.dayParts
+  readonly property string dayWide: values.dayWide
+  readonly property string dayHeader: values.dayHeader
+  readonly property string layoutsText: encoded("layouts")
+  readonly property var layouts: JSON.parse(layoutsText)
+  readonly property int dayWidth: values.dayWidth
+  readonly property int daySkyHeight: values.daySkyHeight
+  readonly property int dayClockScale: values.dayClockScale
+  readonly property int dayRowHeight: values.dayRowHeight
+  readonly property int dayGap: values.dayGap
+  readonly property int dayInset: values.dayInset
+  readonly property int daySplit: values.daySplit
+  readonly property int dayCardFill: values.dayCardFill
+  readonly property int dayCardRadius: values.dayCardRadius
+  readonly property int focusMinutes: values.focusMinutes
+  readonly property int breakMinutes: values.breakMinutes
+  readonly property bool focusNotify: values.focusNotify
+  readonly property string countdownLabel: values.countdownLabel
+  readonly property string countdownDate: values.countdownDate
+  readonly property int meetingMinutes: values.meetingMinutes
+  readonly property string daySwitch: values.daySwitch
+  readonly property int dayMorning: values.dayMorning
+  readonly property int dayEvening: values.dayEvening
+  readonly property string dayLightLayout: values.dayLightLayout
+  readonly property string dayDarkLayout: values.dayDarkLayout
   readonly property int dayMonths: values.dayMonths
   readonly property string weekStart: values.weekStart
   readonly property bool weekNumbers: values.weekNumbers
@@ -164,6 +211,20 @@ Singleton {
   readonly property var cities: JSON.parse(citiesText)
   readonly property string loadParts: values.loadParts
   readonly property int loadPrograms: values.loadPrograms
+  readonly property int loadWidth: values.loadWidth
+  readonly property int loadHeight: values.loadHeight
+  readonly property int loadFill: values.loadFill
+  readonly property string loadChart: values.loadChart
+  readonly property int loadWindow: values.loadWindow
+  readonly property int loadGap: values.loadGap
+  readonly property int loadRow: values.loadRow
+  readonly property string loadUnits: values.loadUnits
+  readonly property int loadAlert: values.loadAlert
+  readonly property string popupStyle: values.popupStyle
+  readonly property int popupWidth: values.popupWidth
+  readonly property int popupTrack: values.popupTrack
+  readonly property int popupIcon: values.popupIcon
+  readonly property int popupOffset: values.popupOffset
   readonly property string popupPlace: values.popupPlace
   readonly property int popupHeight: values.popupHeight
   readonly property bool popupFigure: values.popupFigure
@@ -183,6 +244,8 @@ Singleton {
   readonly property string keySettings: values.keySettings
   readonly property string ownKeysText: encoded("ownKeys")
   readonly property var ownKeys: JSON.parse(ownKeysText)
+  readonly property string starredText: encoded("starred")
+  readonly property var starred: JSON.parse(starredText)
   readonly property string lookParts: values.lookParts
   readonly property string looksText: encoded("looks")
   readonly property var looks: JSON.parse(looksText)
@@ -191,9 +254,33 @@ Singleton {
   readonly property bool windowsShown: workspaces === "apps" || windowTitle !== "off" || windowIcon
   readonly property var catalogue: Looks.catalogue(looks)
 
+  // Apply each live preview in memory and commit just once, even after a long pause.
+  property string dragKey: ""
+  property var dragStart
+  function beginDrag(key) {
+    endDrag(false)
+    dragKey = key
+    dragStart = values[key]
+    touched = ""
+    save.stop()
+  }
+  function endDrag(cancel) {
+    if (!dragKey) return
+    var edit = {}
+    edit[dragKey] = dragStart
+    var before = Model.patch(values, edit)
+    dragKey = ""
+    if (cancel) values = before
+    else if (before !== values) { past = past.slice(-59).concat([before]); future = [] }
+    save.restart()
+  }
   function put(name, value) { var next = {}; next[name] = value; change(next) }
   function change(some) {
     var names = Object.keys(some), name = names[0]
+    if (dragKey) {
+      if (names.length === 1 && name === dragKey) { values = Model.patch(values, some); return }
+      endDrag(false)
+    }
     var group = names.length === 1 && ["slider", "stepper", "text"].indexOf(Model.kind(name)) >= 0
     become(Model.patch(values, some), group ? name : "")
   }
@@ -216,6 +303,7 @@ Singleton {
     save.restart()
   }
   function undo() {
+    if (dragKey) { endDrag(true); return }
     if (!past.length) return
     future = future.concat([values])
     var last = past[past.length - 1]
@@ -238,7 +326,7 @@ Singleton {
     var raw = Model.read(file.text())
     if (raw) {
       var next = Model.clean(raw)
-      if (!Model.same(values, next)) { past = []; future = []; touched = ""; values = next }
+      if (!Model.same(values, next)) { dragKey = ""; past = []; future = []; touched = ""; values = next }
     }
     else console.warn("Meridian: " + path + " is not valid JSON, keeping what is in use")
   }

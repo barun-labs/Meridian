@@ -12,6 +12,11 @@ Item {
   property real step: 0.05
   signal moved(real value)
   signal muted()
+  signal started()
+  signal ended(bool canceled)
+  property string style: "sky"
+  property int track: 6
+  property bool canceled: false
 
   // What Page asks of anything the arrow keys can stop at.
   readonly property bool stop: enabled && visible
@@ -20,14 +25,37 @@ Item {
   function nudge(steps) { moved(Math.max(0, Math.min(1, Math.round((value + steps * step) / step) * step))) }
 
   // While it is dragged the sun stays under the pointer, however late the answer.
-  readonly property bool dragging: mouse.pressedButtons & Qt.LeftButton
+  readonly property bool dragging: !canceled && (mouse.pressedButtons & Qt.LeftButton) !== 0
   property real asked: 0
   readonly property real shown: Math.max(0, Math.min(1, dragging ? asked : value))
 
   implicitHeight: Style.space(28)
 
   // Drawn past its own edges, so the sun's glow has room to end.
+  Rectangle {
+    visible: root.style !== "sky"
+    anchors { left: parent.left; right: parent.right; leftMargin: Style.space(9); rightMargin: Style.space(9); verticalCenter: parent.verticalCenter }
+    height: Style.space(root.track)
+    radius: root.style === "flat" ? height / 2 : Style.space(2)
+    color: Util.alpha(Commons.Color.popups.text, 0.13)
+    opacity: root.off ? 0.4 : 1
+    Rectangle { visible: root.style === "flat"; width: parent.width * root.shown; height: parent.height; radius: parent.radius; color: Meridian.accent }
+    Row {
+      anchors.fill: parent
+      spacing: Style.space(2)
+      Repeater {
+        model: root.style === "blocks" ? 24 : 0
+        Rectangle {
+          required property int index
+          width: Math.max(1, (parent.width + parent.spacing) / 24 - parent.spacing)
+          height: parent.height; radius: Style.space(2)
+          color: index < Math.round(root.shown * 24) ? Meridian.accent : "transparent"
+        }
+      }
+    }
+  }
   ShaderEffect {
+    visible: root.style === "sky"
     anchors { fill: parent; margins: -Style.space(12) }
     fragmentShader: Qt.resolvedUrl("../sky/knob.frag.qsb")
     property real value: root.shown
@@ -60,7 +88,14 @@ Item {
     }
     onEntered: if (Meridian.pointed(mouse)) Meridian.cursor = root
     onExited: if (Meridian.cursor === root) Meridian.cursor = null
-    onPressed: function(event) { if (event.button === Qt.LeftButton) to(event.x); else root.muted() }
+    preventStealing: true
+    onPressed: function(event) {
+      root.canceled = false
+      if (event.button === Qt.LeftButton) { root.started(); to(event.x) }
+      else root.muted()
+    }
+    onReleased: function(event) { if (event.button === Qt.LeftButton && !root.canceled) root.ended(false) }
+    onCanceled: if (!root.canceled) root.ended(true)
     onPositionChanged: function(event) { if (Meridian.pointed(mouse)) Meridian.cursor = root; if (root.dragging) to(event.x) }
     onWheel: function(event) {
       var turned = Util.wheelSteps(wheel, event.angleDelta.y)

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "lun.meridian",
   "name": "Meridian",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "author": "lun",
-  "description": "A desktop that lives by the sun, with a sky studio, world clocks, a control centre, a launcher with pins, mix-and-match looks and 156 settings",
+  "description": "Build your bar and day panel with world clocks, focus sessions, app pins, media controls, system graphs and a sky that follows the sun.",
   "kinds": [
     "service",
     "bar-widget",
@@ -17,7 +17,7 @@
   },
   "barWidget": {
     "displayName": "Meridian",
-    "description": "Set \"part\" to mark, spaces, title, clock, pulse, status, song, own or divider",
+    "description": "Set \"part\" to mark, spaces, title, clock, focus, daylight, countdown, pulse, status, song, own or divider",
     "category": "Meridian",
     "allowMultiple": true,
     "defaultSection": "center"

@@ -31,10 +31,10 @@ Ui.WidgetButton {
   Row {
     id: inside
     anchors.centerIn: parent
-    spacing: Look.pad(6)
+    spacing: Look.pad(button.host.treatment === "inherit" ? 6 : button.host.itemGap)
     scale: button.pressScale
-    AppIcon { visible: button.app !== ""; anchors.verticalCenter: parent.verticalCenter; size: Look.sized(Prefs.appSize); icon: button.entry ? button.entry.icon : button.app; app: button.app; ink: button.foreground }
-    Icon { visible: !button.app && (button.sign !== "" || !button.words); anchors.verticalCenter: parent.verticalCenter; size: Look.icon; text: button.sign || Icons.star; color: button.foreground }
+    AppIcon { visible: button.app !== ""; anchors.verticalCenter: parent.verticalCenter; size: Look.sized(button.host.treatment === "inherit" ? Prefs.appSize : button.host.itemIcon); icon: button.entry ? button.entry.icon : button.app; app: button.app; ink: button.foreground }
+    Icon { visible: !button.app && (button.sign !== "" || !button.words); anchors.verticalCenter: parent.verticalCenter; size: button.host.treatment === "inherit" ? Look.icon : Look.sized(button.host.itemIcon); text: button.sign || Icons.star; color: button.foreground }
     Words { visible: button.words !== "" && !button.host.vertical; anchors.verticalCenter: parent.verticalCenter; text: button.words; color: button.foreground }
   }
 }

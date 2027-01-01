@@ -14,8 +14,9 @@ Item {
   readonly property bool playing: !!player && player.isPlaying
   property bool active: false
   property real position: 0
+  onPlayerChanged: position = active && player && player.positionSupported ? player.position : 0
   readonly property real length: player && player.lengthSupported ? player.length : 0
-  implicitHeight: Style.space(78)
+  implicitHeight: Style.space(Math.max(72, Prefs.mediaArt + 22))
 
   // The players do not say when they move on, so they are asked, while it is seen.
   Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: root.active && !!root.player; onTriggered: root.position = root.player.positionSupported ? root.player.position : 0 }
@@ -23,8 +24,8 @@ Item {
   Rectangle { anchors.fill: parent; radius: Style.space(16); color: Commons.Color.popups.text; opacity: 0.075 }
   Rectangle {
     id: cover
-    x: Style.space(11); y: Style.space(11)
-    width: Style.space(56); height: width
+    x: Style.space(11); anchors.verticalCenter: parent.verticalCenter
+    width: Math.min(Style.space(Prefs.mediaArt), Math.max(0, root.width - Style.space(230))); height: width; visible: width > 0 && !Prefs.presentation
     radius: Style.space(10)
     color: Util.alpha(Commons.Color.popups.text, 0.12)
     Icon { anchors.centerIn: parent; text: Icons.music; size: Style.space(22); opacity: 0.5; visible: art.status !== Image.Ready }
@@ -36,7 +37,7 @@ Item {
       cache: false
       visible: status === Image.Ready
       // Looked up only while it is seen, and kept for the next time.
-      Binding on url { when: root.active; value: root.player && root.player.trackArtUrl || ""; restoreMode: Binding.RestoreNone }
+      Binding on url { when: root.active; value: !Prefs.presentation && root.player && root.player.trackArtUrl || ""; restoreMode: Binding.RestoreNone }
       layer.enabled: visible
       layer.effect: MultiEffect { maskEnabled: true; maskSource: shape; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
     }
@@ -44,13 +45,38 @@ Item {
   Column {
     anchors { left: cover.right; leftMargin: Style.space(12); right: keys.left; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }
     spacing: Style.space(2)
-    Label { width: parent.width; elide: Text.ElideRight; text: root.player ? root.player.trackTitle || root.player.identity : ""; font.weight: Font.DemiBold }
-    Label { width: parent.width; elide: Text.ElideRight; text: root.player ? root.player.trackArtist || root.player.trackAlbum || root.player.identity : ""; opacity: Meridian.soft; font.pixelSize: Style.font.bodySmall }
+    Label { width: parent.width; elide: Text.ElideRight; text: Prefs.presentation ? (Meridian.words ? Meridian.words.t("media.private") : "") : root.player ? root.player.trackTitle || root.player.identity : ""; font.weight: Font.DemiBold }
+    Press {
+      id: source
+      width: parent.width
+      height: performer.implicitHeight
+      enabled: Controls.players.length > 1 && !Prefs.presentation
+      buttons: Qt.LeftButton | Qt.RightButton
+      onPressed: function(button) { if (button === Qt.RightButton) Controls.selectedPlayer = null; else Controls.nextPlayer() }
+      Label {
+        id: performer
+        width: parent.width
+        elide: Text.ElideRight
+        text: !Prefs.presentation && root.player ? source.enabled ? "⇄  " + root.player.identity : root.player.trackArtist || root.player.trackAlbum || root.player.identity : ""
+        color: source.enabled ? Meridian.accent : Commons.Color.popups.text
+        opacity: source.held ? 1 : Meridian.soft
+        font.pixelSize: Style.font.bodySmall
+      }
+    }
     Item { width: 1; height: Style.space(4) }
     Rectangle {
       visible: root.length > 0
       width: parent.width; height: Style.space(3); radius: height / 2
       color: Util.alpha(Commons.Color.popups.text, 0.14)
+      MouseArea {
+        anchors { fill: parent; topMargin: -Style.space(6); bottomMargin: -Style.space(6) }
+        enabled: !!root.player && root.player.canSeek && root.length > 0
+        cursorShape: Qt.PointingHandCursor
+        onClicked: function(event) {
+          root.position = root.length * Util.clamp(event.x / width, 0, 1)
+          root.player.position = root.position
+        }
+      }
       Rectangle { width: Math.max(height, parent.width * Math.min(1, root.position / Math.max(1, root.length))); height: parent.height; radius: height / 2; color: Meridian.accent }
     }
   }

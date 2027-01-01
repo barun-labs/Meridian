@@ -10,6 +10,7 @@ import "../model/Icons.js" as Icons
 Item {
   id: root
   property string title
+  property string favoriteKey: ""
   property string note
   property bool wide: false
   property bool changed: false
@@ -28,7 +29,21 @@ Item {
     Item {
       width: parent.width
       height: name.height
-      Label { id: name; width: Math.min(implicitWidth, parent.width - Style.space(24)); elide: Text.ElideRight; text: root.title; font.weight: Font.Medium }
+      Label { id: name; width: Math.min(implicitWidth, parent.width - Style.space(root.favoriteKey ? 49 : 24)); elide: Text.ElideRight; text: root.title; font.weight: Font.Medium }
+      Item {
+        visible: root.favoriteKey !== ""
+        readonly property bool saved: visible && Prefs.starred.indexOf(root.favoriteKey) >= 0
+        width: Style.space(22); height: width
+        anchors { left: name.right; leftMargin: Style.space(root.changed ? 26 : 3); verticalCenter: name.verticalCenter }
+        Icon { anchors.centerIn: parent; size: Style.space(12); text: Icons.star; color: parent.saved ? Meridian.accent : Commons.Color.popups.text; opacity: parent.saved || star.containsMouse ? 1 : 0.35 }
+        MouseArea {
+          id: star
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          hoverEnabled: true
+          onClicked: Prefs.put("starred", parent.saved ? Prefs.starred.filter(function(key) { return key !== root.favoriteKey }) : Prefs.starred.concat([root.favoriteKey]))
+        }
+      }
       Press {
         id: back
         visible: root.changed

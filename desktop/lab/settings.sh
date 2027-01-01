@@ -18,7 +18,7 @@ const seen = {}
 Object.keys(S).filter(n => !S[n].own && !S[n].check && !["chord", "text"].includes(m.kind(n))).forEach((n, i) => {
   if (i % of !== at - 1) return
   const kind = m.kind(n), pre = before(n), top = pre && { ...start, ...pre }[n] >= S[n].to; seen[kind] = (seen[kind] || 0) + 1
-  const keys = kind === "slider" || kind === "stepper" ? ["key " + (top ? "Left" : "Right")] : kind === "colour" || ["logoClick", "dateStyle"].includes(n) ? ["key Right", "sleep 40", "key Return"] : ["key Return"]   // in a row of chips the first is the chosen one
+  const keys = kind === "slider" || kind === "stepper" ? ["key " + (top ? "Left" : "Right")] : kind === "colour" || ["logoClick", "dateStyle", "dayLightLayout"].includes(n) ? ["key Right", "sleep 40", "key Return"] : ["key Return"]   // a wide choice can start on the selected chip
   console.log([n, S[n].on.split("/")[0], pre ? JSON.stringify(pre) : "never", seen[kind] <= 2 ? "undo" : "-", ...keys].join("\t"))
 })' "$1" "$part") || exit 1
 # The save timer is 350 ms, but a font or scale change can spend another

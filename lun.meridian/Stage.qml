@@ -66,8 +66,8 @@ Lifted {
   readonly property int shade: Style.space(40)
   readonly property int screenWidth: screen ? screen.width : 0
   readonly property int screenHeight: screen ? screen.height : 0
-  readonly property int cardWidth: Math.min(view ? view.implicitWidth : 0, screenWidth - gap * 2 - (upright ? thickness : 0))
-  readonly property int cardHeight: Math.min(view ? view.implicitHeight : 0, screenHeight - gap * 2 - (upright ? 0 : thickness))
+  readonly property int cardWidth: Math.min(view ? view.implicitWidth : 0, Style.space(980), screenWidth - gap * 2 - (upright ? thickness : 0))
+  readonly property int cardHeight: Math.min(view ? view.implicitHeight : 0, Style.space(780), screenHeight - gap * 2 - (upright ? 0 : thickness))
   readonly property point home: {
     if (!place) return lastHome
     if (place.centered) {
@@ -170,7 +170,13 @@ Lifted {
       MouseArea { id: floor; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton; onEntered: Meridian.pointed(floor); onPositionChanged: Meridian.pointed(floor) }
 
       Part { id: day; part: "clock"; sourceComponent: Component { DayView { host: caller; active: day.shown } } }
-      Part { id: launcher; part: "mark"; sourceComponent: Component { LauncherView { host: caller; active: launcher.shown } } }
+      Part {
+        id: launcher
+        part: "mark"
+        sourceComponent: Component {
+          LauncherView { host: caller; active: launcher.shown; priming: stage.warming && stage.part === "mark" && !stage.open }
+        }
+      }
       Part { id: control; part: "status"; sourceComponent: Component { ControlView { host: caller; active: control.shown } } }
       Part { id: load; part: "pulse"; sourceComponent: Component { LoadView { host: caller; active: load.shown } } }
       Part { id: settings; part: "settings"; sourceComponent: Component { SettingsView { host: caller; active: settings.shown } } }

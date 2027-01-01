@@ -2,10 +2,21 @@
 // functions, tested by model_test.js: each change gives a new layout.
 var SECTIONS = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
 // Meridian's own parts, and the page of the settings about each. "own" and "divider" can
-// stand there as often as one likes.
-var PARTS = { mark: "logo", spaces: "spaces", title: "spaces", clock: "clock", pulse: "status", status: "status", song: "status", own: "", divider: "" }
+// stand there as often as one likes. Focus, daylight and countdown are compact, independent
+// widgets; they do not take the place of the existing clock, status or media widgets.
+var PARTS = { mark: "logo", spaces: "spaces", title: "spaces", clock: "clock", pulse: "status", status: "status", song: "status", focus: "clock", daylight: "line", countdown: "day", own: "", divider: "" }
 var OFTEN = ["own", "divider"]
 var HOME = "lun.meridian"
+var STYLE_KEYS = ["treatment", "pad", "radius", "fill", "outline", "icon", "gap"]
+var STYLE_RANGES = { pad: [0, 24], radius: [0, 30], fill: [0, 100], outline: [0, 4], icon: [10, 32], gap: [0, 20] }
+var TREATMENTS = ["inherit", "underline", "capsule", "meter"]
+var ARRANGEMENTS = {
+  writer: { left: ["mark", "spaces", "title"], centerBegin: ["focus"], center: ["clock"], centerEnd: [], right: ["status"] },
+  studio: { left: ["spaces", "title"], centerBegin: ["song"], center: ["clock"], centerEnd: ["pulse"], right: ["status"] },
+  world: { left: ["spaces"], centerBegin: ["countdown"], center: ["clock"], centerEnd: ["daylight"], right: ["status"] },
+  system: { left: ["mark", "spaces", "title"], centerBegin: [], center: ["clock"], centerEnd: ["daylight"], right: ["pulse", "status"] },
+  rail: { left: ["mark", "spaces"], centerBegin: ["focus"], center: ["clock"], centerEnd: ["daylight", "countdown"], right: ["status"] }
+}
 
 // The keys in one order, as the file is written with: an entry is the same however it was made.
 function sorted(value) {
@@ -64,6 +75,72 @@ function change(layout, section, at, some) {
 }
 function there(layout, id, part) { return SECTIONS.some(function(name) { return layout[name].some(function(entry) { return entry.id === id && (part === undefined || entry.part === part) }) }) }
 
+// Per-entry appearance overrides live beside that entry in Omarchy's shell.json. Missing
+// values mean Inherit, which keeps Meridian 4's existing spacing and icon geometry intact.
+function styleValue(entry, key, fallback) {
+  var value = entry && entry[key]
+  if (value === undefined || value === null || value === "") return fallback
+  if (key === "treatment") return TREATMENTS.indexOf(value) >= 0 ? value : fallback
+  var range = STYLE_RANGES[key]
+  if (!range) return fallback
+  var number = Number(value)
+  return isFinite(number) && typeof value !== "boolean" ? Math.max(range[0], Math.min(range[1], Math.round(number))) : fallback
+}
+function styled(entry, defaults) {
+  var out = {}
+  STYLE_KEYS.forEach(function(key) { out[key] = styleValue(entry, key, defaults && defaults[key]) })
+  return out
+}
+function changeStyle(layout, section, at, key, value) {
+  if (STYLE_KEYS.indexOf(key) < 0) return layout
+  if (value === null || value === undefined || value === "") return change(layout, section, at, (function() { var out = {}; out[key] = ""; return out })())
+  var clean = styleValue({}, key, undefined)
+  // Validate the proposed value against the same constraints used at render time.
+  clean = key === "treatment" ? (TREATMENTS.indexOf(value) >= 0 ? value : undefined) : styleValue((function() { var out = {}; out[key] = value; return out })(), key, undefined)
+  if (clean === undefined) return layout
+  return change(layout, section, at, (function() { var out = {}; out[key] = clean; return out })())
+}
+
+// A placement moves Meridian's familiar widgets as a group and adds only its requested
+// missing widgets. Third-party widgets, custom commands, dividers and their configuration
+// remain in place. Applying a placement is a single layout snapshot, so ordinary undo works.
+function arrange(layout, name) {
+  var plan = ARRANGEMENTS[name]
+  if (!plan) return layout
+  var placed = [].concat.apply([], Object.keys(plan).map(function(section) { return plan[section] }))
+  var out = {}
+  SECTIONS.forEach(function(section) {
+    out[section] = layout[section].filter(function(entry) {
+      return entry.id !== HOME || placed.indexOf(entry.part) < 0 || entry.part === "own" || entry.part === "divider"
+    })
+  })
+  Object.keys(plan).forEach(function(section) {
+    plan[section].forEach(function(part) {
+      var found = []
+      for (var i = 0; i < SECTIONS.length; i++) {
+        var existing = layout[SECTIONS[i]].filter(function(entry) { return entry.id === HOME && entry.part === part })
+        found = found.concat(existing)
+      }
+      if (found.length) found.forEach(function(entry) { out[section].push(entry) })
+      else out[section].push({ id: HOME, part: part })
+    })
+  })
+  return out
+}
+function arrangementChanges(before, after) {
+  var oldOnes = [], newOnes = [], added = [], moved = []
+  SECTIONS.forEach(function(section) {
+    before[section].forEach(function(entry, at) { if (entry.id === HOME && entry.part) oldOnes.push({ entry: entry, part: entry.part, section: section, at: at }) })
+    after[section].forEach(function(entry, at) { if (entry.id === HOME && entry.part) newOnes.push({ entry: entry, part: entry.part, section: section, at: at }) })
+  })
+  newOnes.forEach(function(next) {
+    var old = oldOnes.find(function(one) { return one.entry === next.entry })
+    if (!old) added.push({ part: next.part, section: next.section })
+    else if (old.section !== next.section || old.at !== next.at) moved.push({ part: next.part, from: old.section, fromAt: old.at, to: next.section, toAt: next.at })
+  })
+  return { added: added, moved: moved }
+}
+
 // What can still be put in: Meridian's parts, then the widgets of the catalogue, which is
 // what `omarchy-plugin-catalog` prints. [{ id, part, name, about }]
 function offers(layout, catalogue, title, about) {
@@ -74,4 +151,4 @@ function offers(layout, catalogue, title, about) {
   return out.concat(rest.sort(function(a, b) { return a.name.localeCompare(b.name) }))
 }
 
-if (typeof module !== "undefined") module.exports = { SECTIONS: SECTIONS, PARTS: PARTS, HOME: HOME, read: read, fits: fits, move: move, carry: carry, without: without, add: add, change: change, there: there, offers: offers }
+if (typeof module !== "undefined") module.exports = { SECTIONS: SECTIONS, PARTS: PARTS, HOME: HOME, STYLE_KEYS: STYLE_KEYS, STYLE_RANGES: STYLE_RANGES, TREATMENTS: TREATMENTS, ARRANGEMENTS: ARRANGEMENTS, read: read, fits: fits, move: move, carry: carry, without: without, add: add, change: change, changeStyle: changeStyle, styleValue: styleValue, styled: styled, arrange: arrange, arrangementChanges: arrangementChanges, there: there, offers: offers }

@@ -6,6 +6,114 @@
 #   pack.sh find <folder> <words> pictures of that name in all of them, by the indexes kept in <folder>
 set -u
 shopt -s nullglob
+
+# Package names are transaction capabilities, not labels. Keep this list in step
+# with the exact package sources offered below the icon picker. Never derive a
+# removal target from a theme's display name.
+known_package() {
+  case ${1:-} in
+    papirus-icon-theme|tela-circle-icon-theme-standard|yaru-icon-theme|pop-icon-theme|elementary-icon-theme|obsidian-icon-theme|deepin-icon-theme|oxygen-icons) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+package_info() {
+  case ${1:-} in
+    papirus-icon-theme) printf 'Papirus\tPapirus\n' ;;
+    tela-circle-icon-theme-standard) printf 'Tela-circle\tTela Circle\n' ;;
+    yaru-icon-theme) printf 'Yaru\tYaru\n' ;;
+    pop-icon-theme) printf 'Pop\tPop\n' ;;
+    elementary-icon-theme) printf 'elementary\telementary\n' ;;
+    obsidian-icon-theme) printf 'Obsidian\tObsidian\n' ;;
+    deepin-icon-theme) printf 'bloom\tDeepin\n' ;;
+    oxygen-icons) printf 'oxygen\tOxygen\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+package_installed() {
+  local found
+  known_package "$1" || return 1
+  found=$(pacman -Qq -- "$1" 2>/dev/null) || return 1
+  [[ $found == "$1" ]]
+}
+
+# Return installed theme directories from this exact package's file list, after
+# asking pacman to confirm the owner of each index.theme path independently.
+package_themes() {
+  local package=$1 file theme owner
+  package_installed "$package" || return 1
+  while IFS= read -r file; do
+    case $file in
+      /usr/share/icons/*/index.theme|/usr/local/share/icons/*/index.theme) ;;
+      *) continue ;;
+    esac
+    theme=${file%/index.theme}; theme=${theme##*/}
+    [[ $theme =~ ^[A-Za-z0-9._+-]+$ ]] || continue
+    owner=$(pacman -Qoq -- "$file" 2>/dev/null) || continue
+    [[ $owner == "$package" ]] || continue
+    printf '%s\n' "$theme"
+  # Large packs contain tens of thousands of pictures. Only pass theme
+  # descriptors to the shell, then verify each path with the package database.
+  done < <(pacman -Qlq -- "$package" 2>/dev/null | LC_ALL=C grep -E '^/usr/(local/)?share/icons/[A-Za-z0-9._+-]+/index\.theme$')
+}
+
+owners() {
+  local package info family label themes theme joined
+  for package in papirus-icon-theme tela-circle-icon-theme-standard yaru-icon-theme pop-icon-theme elementary-icon-theme obsidian-icon-theme deepin-icon-theme oxygen-icons; do
+    package_installed "$package" || continue
+    info=$(package_info "$package") || continue
+    IFS=$'\t' read -r family label <<<"$info"
+    themes=(); joined=""
+    while IFS= read -r theme; do
+      [[ -n $theme ]] || continue
+      [[ " ${themes[*]} " == *" $theme "* ]] || themes+=("$theme")
+    done < <(package_themes "$package")
+    ((${#themes[@]})) || continue
+    joined=$(IFS=,; printf '%s' "${themes[*]}")
+    printf '%s\t%s\t%s\t%s\n' "$package" "$family" "$label" "$joined"
+  done
+}
+
+transaction_file() {
+  local token=${1:-}
+  [[ $token =~ ^[a-zA-Z0-9_-]{1,48}$ ]] || return 1
+  printf '%s/transactions/%s.status\n' "${XDG_CACHE_HOME:-$HOME/.cache}/meridian/icons" "$token"
+}
+
+uninstall() {
+  local package=${1:-} token=${2:-} status rc file themes
+  file=$(transaction_file "$token") || { echo 'invalid transaction token' >&2; return 2; }
+  mkdir -p "${file%/*}" || return 1
+  printf 'pending\n' >"$file" || return 1
+
+  if ! known_package "$package"; then printf 'failed\n' >"$file"; echo 'Package is not in the supported icon shelf.' >&2; return 2; fi
+  if ! package_installed "$package"; then printf 'missing\n' >"$file"; echo 'Package is no longer installed.' >&2; return 1; fi
+  themes=$(package_themes "$package")
+  if [[ -z $themes ]]; then printf 'unowned\n' >"$file"; echo 'No supported icon theme is verified as owned by this package.' >&2; return 1; fi
+
+  # Run one ordinary, dependency-aware pacman removal. No recursive flags and
+  # no --noconfirm: pacman presents its dependency plan and asks before acting.
+  pkexec pacman -R -- "$package"
+  rc=$?
+  if package_installed "$package"; then
+    if ((rc == 126)); then status=cancelled; else status=failed; fi
+  elif ((rc == 0)); then status=success
+  else status=failed
+  fi
+  printf '%s\n' "$status" >"$file"
+  return "$rc"
+}
+
+clear_status() {
+  local file
+  file=$(transaction_file "${1:-}") || return 2
+  rm -f -- "$file"
+}
+
+prepare_state() {
+  mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/meridian"
+}
 places=("$HOME/.local/share/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons /var/lib/flatpak/exports/share/icons)
 
 where() { local place; for place in "${places[@]}"; do [[ -f $place/$1/index.theme ]] && { printf '%s\n' "$place/$1"; return 0; }; done; return 1; }
@@ -106,6 +214,10 @@ find_() {
 case ${1:-} in
   find) shift; find_ "$@" ;;
   list) list ;;
+  owners) owners ;;
+  uninstall) shift; uninstall "$@" ;;
+  clear-status) shift; clear_status "$@" ;;
+  prepare-state) prepare_state ;;
   index) index "$2" "$3" ;;
-  *) echo "usage: pack.sh list | index <id> <file> | find <folder> <words>" >&2; exit 2 ;;
+  *) echo "usage: pack.sh list | owners | uninstall <verified-package> <token> | clear-status <token> | index <id> <file> | find <folder> <words>" >&2; exit 2 ;;
 esac

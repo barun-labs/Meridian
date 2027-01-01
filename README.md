@@ -1,8 +1,32 @@
 # Meridian
 
-A desktop shell for [Omarchy](https://omarchy.org) that lives by the sun. It runs on Omarchy's own bar and adds a sky line, a day panel across time zones, a control centre, a launcher, a load panel, icon packs and 156 settings. Version 4.0.0, made on Omarchy 4.6.3 with Hyprland 0.57.
+A desktop shell for [Omarchy](https://omarchy.org) that lives by the sun. Meridian 5.0.0 runs on Omarchy’s bar and adds a customizable Day panel, a control centre, a launcher, a load panel, icon packs and a sky studio. Made on Omarchy 4.6.3 with Hyprland 0.57.
 
-## What's new in 4.0
+## What's new in 5.0
+
+Press **Super+D → Replace calendar** to put a focus timer, app pins, media, performance graphs, a meeting finder, daylight, audio levels or a countdown in that space. **Customize** opens the full editor. Upgrading keeps your bar, shortcuts, icon choices and saved looks. Classic is the default Day layout.
+
+| Where | What to try |
+|---|---|
+| Super+D → Customize | Choose Classic, Focus, World clocks, Monitor, Soundcheck, Daylight or Minimal. Toggle or drag cards, set full-width cards, move the column split, resize the sky, or hide it. Save up to 16 personal layouts. Optional automatic switching uses built-in layouts at sunrise and sunset or your chosen local hours. |
+| Day → Pin a widget to the bar | Choose a widget and a bar section. If it’s already on the bar, go straight to editing it. |
+| Super+Shift+I → Bar → What it holds | Preview Writer, Studio, World, System or Rail before applying. Select a widget to change its shape, fill, padding, outline and spacing. Third-party widgets keep their settings. |
+| Bar → Shape and ground | Choose an edge. Override clock format, density, title width and widget visibility for a connected display. |
+| Super+N → Customize | Try one of four layouts. Reorder sliders and switches. Change their size, spacing and labels. Open Sound and star up to two outputs for quick switching. When multiple players are present, click the player name to cycle them or right-click for automatic selection. |
+| Super+U | Freeze a snapshot, then resume live readings. Use the gear to change the chart type, height, history length, temperature units and alert threshold. |
+| Settings → Volume pop-up | Preview vertical, horizontal or numeric feedback without changing the device level. |
+| Settings → Icons | **Use app icons** clears the pack override and keeps per-app choices. **Uninstall an icon pack** lists supported packages with verified ownership. Check the package and affected variants before confirming. The package manager checks dependencies and asks before removal. Local themes are left alone. |
+| Settings → Looks | Copy selected visual settings and preview a clipboard import before applying. The portable format excludes paths, commands, device IDs, shortcuts and private labels. |
+
+Click the value beside a slider to enter an exact number. Shift+Arrow takes a larger step. Star a setting for quick access. Ctrl+Z reverses a completed slider drag in one step.
+
+**Super+Space** accepts `day focus`, `day minimal`, `day classic`, `focus 25`, `pause focus`, `resume focus`, `end focus`, `break`, `edit clock`, `presentation` and `restore app icons`. Keep **Panels and settings** enabled as a search source. A running timer uses the same deadline across the bar, Day and launcher. It saves transitions in `~/.config/omarchy/meridian-focus.json` and survives shell restarts.
+
+On the Day timeline, use Left and Right to scrub, Enter to copy city times, and Up and Down to turn months. Shift+Down enters the panel controls. The meeting finder searches the remainder of today using current city offsets and a shared weekday work schedule. Check the times separately on daylight-saving change days.
+
+For scripts, use `omarchy-shell meridian.layouts list`, `omarchy-shell meridian.layouts apply stock/focus` or `omarchy-shell meridian.focus state`.
+
+## Settings and launcher
 
 Press **Super+Shift+I** to start. Changes appear immediately. **Ctrl+Z** undoes an edit, **Ctrl+Shift+Z** or **Ctrl+Y** redoes it, and **Changed** lists your overrides. Search within that list to narrow it down. The bar layout has its own history.
 
@@ -80,6 +104,8 @@ node desktop/lab/model-bench.js          # JS timings, accepts a plugin path
 desktop/lab/lab up lun.meridian           # this copy, in the sandbox
 desktop/lab/bench.py panel main logo+space 800,250,310,150 12
 desktop/lab/navigation.sh                # arrow keys while a window title changes
+bash desktop/lab/icons.sh                 # fake package database
+bash desktop/lab/layouts.sh               # layouts and timer in a running test desktop
 desktop/lab/lab shot desktop/lab/shots/now.png
 desktop/lab/lab down
 ```

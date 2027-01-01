@@ -14,10 +14,13 @@ Singleton {
   property bool watched: false    // the signs beside it do
   property bool warmth: false     // the bar shows how hot it is
   property bool open: false       // the load panel is
+  property bool dayGraph: false    // lightweight samples only, even with no bar widget
   readonly property int step: Prefs.loadEvery
   readonly property int samples: 72
 
   property var cpu: []            // shares, one for each step, oldest first
+  property var memoryHistory: []
+  property var sampleTimes: []
   property var down: []           // bytes a second
   property var up: []
   property real cpuNow: 0
@@ -56,9 +59,13 @@ Singleton {
     if (since < 1000 * step - 200) return
     if (since < 3000 * step) {
       var flow = Load.rate(stepped.net, now.net, since / 1000)
+      memoryHistory = Load.push(memoryHistory, memoryShare, samples)
+      sampleTimes = Load.push(sampleTimes, now.at, samples)
       cpu = Load.push(cpu, Load.cpuShare(stepped.cpu, now.cpu), samples)
       down = Load.push(down, flow.down, samples)
       up = Load.push(up, flow.up, samples)
+    } else if (stepped) {
+      cpu = []; down = []; up = []; memoryHistory = []; sampleTimes = []
     }
     stepped = now
   }
@@ -75,7 +82,7 @@ Singleton {
     interval: root.open ? 1000 : root.step * 1000
     repeat: true
     triggeredOnStart: true
-    running: root.open || root.watchers > 0 || root.watched
+    running: root.open || root.dayGraph || root.watchers > 0 || root.watched
     onTriggered: root.look()
   }
 

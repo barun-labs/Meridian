@@ -23,6 +23,6 @@ Ui.WidgetButton {
     ink: button.foreground
     scale: button.pressScale
     // Upright, a wide picture or three letters have to fit across the bar.
-    size: Math.min(Look.sized(Prefs.logoSize), button.host.barSize - Look.inset * 2 - 2) * (button.host.vertical ? 0.88 : 1)
+    size: Math.min(Look.sized(button.host.treatment === "inherit" ? Prefs.logoSize : button.host.itemIcon), button.host.barSize - Look.inset * 2 - 2) * (button.host.vertical ? 0.88 : 1)
   }
 }

@@ -3,9 +3,11 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "../kit"
 import "../state"
 import "../model/Icons.js" as Icons
+import "../icons/State.js" as IconState
 
 // Every icon there is: the set the signs are drawn in, the pack the apps' pictures come
 // from, and a picture of its own for any app.
@@ -14,10 +16,67 @@ Column {
   required property var strings
   required property var host
   required property bool active
-  property var packs: []         // { id, name, files } of those on this machine
+  required property var dialogParent
+  readonly property var packs: Packs.catalog
+  readonly property var owners: Packs.owners
+  readonly property var cards: IconState.grouped(packs, owners)
+  readonly property var ownPictures: ["firefox", "chromium", "Alacritty", "spotify", "btop", "nvim"].map(function(name) { return Meridian.library ? Meridian.library.iconSource([name]) : "" }).filter(function(source, at, all) { return source && source !== Packs.blank && all.indexOf(source) === at })
   readonly property int across: Math.floor((width - Style.space(30)) / 4)
   property var drawn: []         // the sets Omarchy draws, by name
   property string drawnNow: ""
+  property var confirmOwner: null
+  property var transactionOwner: null
+  property string transactionToken: ""
+  property string transactionStatus: ""
+  property string transactionMessage: ""
+  focus: confirmOwner !== null
+  Keys.priority: Keys.BeforeItem
+  Keys.onPressed: function(event) { if (confirmOwner && confirm.handleKey(event)) event.accepted = true }
+  function choosePack(packId) { Prefs.put("iconPack", packId); page.forceActiveFocus(); Meridian.rest() }
+  function quoteShell(value) { return "'" + String(value).replace(/'/g, "'\\''") + "'" }
+  function variantName(id) {
+    if (id === "Tela-circle") return page.strings.t("icons.variant.regular")
+    if (id === "Tela-circle-light") return page.strings.t("icons.variant.light")
+    if (id === "Tela-circle-dark") return page.strings.t("icons.variant.dark")
+    return id
+  }
+  function beginUninstall() {
+    if (transactionStatus === "pending") return
+    var owner = confirmOwner
+    confirmOwner = null
+    Meridian.cursor = null
+    if (!owner || !/^[a-z0-9][a-z0-9+_.-]*$/.test(owner.package)) return
+    clearMessage.stop()
+    transactionOwner = owner
+    transactionToken = Date.now().toString(36) + Math.random().toString(36).slice(2, 9)
+    transactionStatus = "pending"
+    transactionMessage = page.strings.t("icons.uninstall.pending").arg(owner.name)
+    var command = "bash " + quoteShell(Packs.script) + " uninstall " + owner.package + " " + transactionToken
+    Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", command])
+    transactionPoll.start()
+    transactionDeadline.restart()
+  }
+  function readTransaction(output) {
+    var status = String(output || "").trim()
+    if (["success", "cancelled", "failed", "missing", "unowned"].indexOf(status) < 0) return
+    transactionPoll.stop()
+    transactionDeadline.stop()
+    transactionStatus = status
+    if (status === "success") {
+      Packs.invalidateAfterUninstall(transactionOwner ? transactionOwner.themes : [])
+      transactionMessage = page.strings.t("icons.uninstall.success")
+    } else if (status === "cancelled") {
+      Packs.refreshCatalog()
+      transactionMessage = page.strings.t("icons.uninstall.cancelled")
+    } else {
+      Packs.refreshCatalog()
+      transactionMessage = page.strings.t("icons.uninstall.failed")
+    }
+    clearTransaction.token = transactionToken
+    clearTransaction.running = true
+    clearMessage.restart()
+    Meridian.rest()
+  }
   Process { running: true; command: ["bash", "-c", "omarchy-icons-current; omarchy-icons-list"]; stdout: StdioCollector { onStreamFinished: { var names = text.split("\n").filter(Boolean); page.drawnNow = names[0] || ""; page.drawn = names.slice(1) } } }
   readonly property var signs: [Icons.wifi[4], Icons.volume[2], Icons.cog, Icons.calendar, Icons.battery[9]]
   // Packs of Omarchy's own package sources, for a pack more.
@@ -25,15 +84,15 @@ Column {
     { id: "Papirus", name: "Papirus", get: "papirus-icon-theme" }, { id: "Tela-circle", name: "Tela Circle", get: "tela-circle-icon-theme-standard" },
     { id: "Yaru", name: "Yaru", get: "yaru-icon-theme" }, { id: "Pop", name: "Pop", get: "pop-icon-theme" }, { id: "elementary", name: "elementary", get: "elementary-icon-theme" },
     { id: "Obsidian", name: "Obsidian", get: "obsidian-icon-theme" }, { id: "bloom", name: "Deepin", get: "deepin-icon-theme" }, { id: "oxygen", name: "Oxygen", get: "oxygen-icons" }]
-  readonly property var missing: packs.length ? shelf.filter(function(pack) { return !page.packs.some(function(have) { return have.id.toLowerCase().indexOf(pack.id.toLowerCase()) === 0 }) }) : []
+  readonly property var missing: Packs.catalogReady && Packs.ownersReady ? shelf.filter(function(pack) {
+    return !page.owners.some(function(owner) { return owner.package === pack.get })
+      && !page.packs.some(function(have) { return have.id.toLowerCase().indexOf(pack.id.toLowerCase()) === 0 })
+  }) : []
   spacing: Style.space(4)
 
-  onActiveChanged: if (active) lister.running = true
-  Process {
-    id: lister
-    running: true
-    command: ["bash", Packs.script, "list"]
-    stdout: StdioCollector { onStreamFinished: page.packs = text.split("\n").filter(Boolean).map(function(line) { var fields = line.split("\t"); return { id: fields[0], name: fields[1].slice(0, 40), files: fields.slice(2, 7) } }) }
+  onActiveChanged: {
+    if (active) Packs.refreshCatalog()
+    else if (confirmOwner) { confirmOwner = null; Meridian.cursor = null; Meridian.rest() }
   }
 
   // ---- the signs
@@ -64,28 +123,146 @@ Column {
 
   // ---- the packs
   Heading { text: page.strings.t("icons.packs") }
+  Setting {
+    title: page.strings.t("icons.use")
+    note: page.strings.t("icons.use.note")
+    Button_ { text: page.strings.t("icons.use.action"); onPressed: page.choosePack("") }
+  }
   Grid {
     columns: 4
     spacing: Style.space(10)
     Repeater {
-      model: ScriptModel { values: page.packs.slice(0, 1).concat([{ id: "omarchy", name: "Omarchy", files: [] }], page.packs.slice(1)); objectProp: "id" }
+      model: ScriptModel { values: [
+        { id: "", name: page.strings.t("icons.pack.own"), files: page.ownPictures, themeIds: [""], family: "own" },
+        { id: "omarchy", name: "Omarchy", files: [], themeIds: ["omarchy"], family: "omarchy" }
+      ].concat(page.cards); objectProp: "family" }
       Card {
         id: pack
         required property var modelData
-        readonly property var pictures: modelData.id !== "omarchy" ? modelData.files.map(function(file) { return Util.fileUrl(file) })
-          : ["firefox", "chromium", "Alacritty", "spotify", "btop", "nvim"].map(function(name) { return Meridian.library ? Meridian.library.iconSource([name]) : "" }).filter(function(source, at, all) { return source && source !== Packs.blank && all.indexOf(source) === at })
+        readonly property var pictures: modelData.id === "omarchy" ? page.ownPictures : modelData.files.map(function(file) { return Util.fileUrl(file) })
         width: page.across
-        tall: Style.space(86)
-        title: modelData.id ? modelData.name : page.strings.t("icons.pack.own")
-        on: Prefs.iconPack === modelData.id
-        onPressed: Prefs.put("iconPack", modelData.id)
+        tall: Style.space(modelData.themeIds.length > 1 ? 114 : 86)
+        title: modelData.name
+        on: modelData.id === "omarchy" ? Prefs.iconPack === "omarchy" : modelData.themeIds.indexOf(Prefs.iconPack) >= 0
+        onPressed: page.choosePack(modelData.id === "omarchy" ? "omarchy" : modelData.id === "" ? "" : modelData.themeIds.indexOf(Prefs.iconPack) >= 0 ? Prefs.iconPack : modelData.id)
         Row {
-          anchors { centerIn: parent; verticalCenterOffset: Style.space(5) }
+          anchors { centerIn: parent; verticalCenterOffset: pack.modelData.themeIds.length > 1 ? -Style.space(11) : Style.space(5) }
           spacing: Style.space(6)
           Repeater { model: pack.pictures.slice(0, 5); Image { required property string modelData; width: Style.space(25); height: width; source: modelData; sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio); fillMode: Image.PreserveAspectFit; asynchronous: true } }
         }
+        Row {
+          visible: pack.modelData.id !== "omarchy" && pack.modelData.themeIds.length > 1
+          anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Style.space(3) }
+          width: parent.width - Style.space(12)
+          spacing: Style.space(3)
+          Repeater {
+            model: pack.modelData.themeIds.map(function(id) { return [id, page.variantName(id)] })
+            Press {
+              id: variant
+              required property var modelData
+              readonly property bool selected: Prefs.iconPack === modelData[0]
+              width: Math.floor((parent.width - parent.spacing * (pack.modelData.themeIds.length - 1)) / pack.modelData.themeIds.length)
+              height: Style.space(24)
+              onPressed: page.choosePack(modelData[0])
+              Rectangle { anchors.fill: parent; radius: Style.space(7); color: variant.selected ? Meridian.accent : Commons.Color.popups.text; opacity: variant.selected ? 0.95 : variant.held ? 0.12 : 0.06 }
+              Label { anchors { fill: parent; leftMargin: Style.space(3); rightMargin: Style.space(3) } verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: variant.modelData[1]; color: variant.selected ? Meridian.accentInk : Commons.Color.popups.text; font.pixelSize: Style.font.caption; font.weight: variant.selected ? Font.DemiBold : Font.Medium }
+            }
+          }
+        }
       }
     }
+  }
+  Setting {
+    visible: page.owners.length > 0
+    wide: true
+    title: page.strings.t("icons.uninstall")
+    note: page.strings.t("icons.uninstall.note")
+    Flow {
+      width: page.width
+      spacing: Style.space(7)
+      Repeater {
+        model: page.owners
+        Button_ {
+          required property var modelData
+          enabled: page.transactionStatus !== "pending"
+          text: page.strings.t("icons.uninstall.package").arg(modelData.name)
+          onPressed: { page.confirmOwner = modelData; Meridian.cursor = null; page.forceActiveFocus() }
+        }
+      }
+    }
+  }
+  Label {
+    visible: page.owners.length === 0
+    width: page.width
+    wrapMode: Text.WordWrap
+    text: page.strings.t(Packs.ownersReady ? "icons.uninstall.none" : "icons.uninstall.checking")
+    opacity: Meridian.soft
+    font.pixelSize: Style.font.bodySmall
+  }
+  Label {
+    visible: page.transactionMessage !== ""
+    width: page.width
+    wrapMode: Text.WordWrap
+    text: page.transactionMessage
+    color: page.transactionStatus === "failed" || page.transactionStatus === "unowned" || page.transactionStatus === "missing" ? Commons.Color.urgent : Commons.Color.popups.text
+    opacity: page.transactionStatus === "success" ? 1 : Meridian.soft
+    font.pixelSize: Style.font.bodySmall
+  }
+  ConfirmDialog {
+    id: confirm
+    parent: page.dialogParent
+    anchors.fill: parent
+    opened: page.confirmOwner !== null
+    z: 20
+    selectedIndex: 0
+    confirmText: page.strings.t("icons.uninstall.action")
+    message: {
+      if (!page.confirmOwner) return ""
+      var owner = page.confirmOwner
+      var active = owner.themes.indexOf(Prefs.iconPack) >= 0
+      var affected = owner.themes.join(", ")
+      var fallback = page.strings.t(active ? "icons.uninstall.fallback" : "icons.uninstall.keep")
+      return page.strings.t("icons.uninstall.confirm").arg(owner.name).arg(owner.package).arg(affected).arg(fallback)
+    }
+    background: Commons.Color.background
+    foreground: Commons.Color.foreground
+    scrim: Commons.Color.menu.scrim
+    onOpenedChanged: if (opened) { selectedIndex = 0; page.forceActiveFocus() }
+    onCanceled: { page.confirmOwner = null; Meridian.cursor = null; page.forceActiveFocus(); Meridian.rest() }
+    onConfirmed: page.beginUninstall()
+  }
+  FileView {
+    id: transactionFile
+    path: page.transactionToken ? Packs.folder + "transactions/" + page.transactionToken + ".status" : ""
+    printErrors: false
+    onLoaded: page.readTransaction(text())
+  }
+  Timer {
+    id: transactionPoll
+    interval: 700
+    repeat: true
+    onTriggered: transactionFile.reload()
+  }
+  Timer {
+    id: transactionDeadline
+    interval: 300000
+    onTriggered: {
+      if (page.transactionStatus !== "pending") return
+      transactionPoll.stop()
+      page.transactionStatus = "failed"
+      page.transactionMessage = page.strings.t("icons.uninstall.timeout")
+      Packs.refreshCatalog()
+      clearMessage.restart()
+      Meridian.rest()
+    }
+  }
+  Timer { interval: 30000; repeat: true; running: page.active; onTriggered: Packs.refreshCatalog() }
+  Timer { id: clearMessage; interval: 8500; onTriggered: { page.transactionMessage = ""; page.transactionStatus = "" } }
+  Process {
+    id: clearTransaction
+    property string token
+    command: ["bash", Packs.script, "clear-status", token]
+    onExited: token = ""
   }
   Setting {
     visible: page.drawn.length > 1

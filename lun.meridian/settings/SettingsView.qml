@@ -20,13 +20,15 @@ Item {
   readonly property int side: Style.space(212)
   readonly property int inset: Style.space(28)
   property bool modified: false
+  property bool favorites: false
   property int limit: 14
-  readonly property bool searching: modified || search.text.trim() !== ""
+  readonly property bool searching: modified || favorites || search.text.trim() !== ""
   implicitWidth: Style.space(940)
   implicitHeight: Style.space(738)
 
   function shown() {
     modified = false
+    favorites = false
     search.text = ""
     if (Pages.all().indexOf(Meridian.page) >= 0) page = Meridian.page
     spot = Meridian.spot
@@ -41,7 +43,7 @@ Item {
   function type() { if (!spot && special.item && special.item.type) special.item.type() }
   // Asked for while it is open already.
   Connections { target: Meridian; enabled: view.active; function onPageChanged() { if (Meridian.page) view.shown() } }
-  function turn(to, name) { Meridian.cursor = null; modified = false; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
+  function turn(to, name) { Meridian.cursor = null; favorites = false; modified = false; search.text = ""; page = to; spot = name || ""; keys.forceActiveFocus(); Qt.callLater(begin) }
   // At the top, or at the one setting that was asked for.
   property string spot: ""
   Timer { id: unlit; interval: 2200; onTriggered: view.spot = "" }
@@ -73,9 +75,10 @@ Item {
   readonly property var history: special.item && special.item.past ? special.item : Prefs
   readonly property var index: Model.searchIndex(words)
   readonly property var found: !searching ? [] : search.text.trim() ? Model.find(search.text, index) : Object.keys(Model.SHAPE)
-  readonly property var hits: modified ? found.filter(function(name) { return Prefs.changed(name) }) : found
+  readonly property var hits: favorites ? Prefs.starred.filter(function(name) { return found.indexOf(name) >= 0 }) : modified ? found.filter(function(name) { return Prefs.changed(name) }) : found
   function startSearch() { limit = 14; scroll.contentY = 0; keys.asked = null }
   onModifiedChanged: startSearch()
+  onFavoritesChanged: startSearch()
 
   Shortcut { sequences: ["Ctrl+Z"]; enabled: view.active; onActivated: view.history.undo() }
   Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: view.active; onActivated: view.history.redo() }
@@ -164,14 +167,14 @@ Item {
       id: title
       x: view.side + Style.space(14) + view.inset
       y: Style.space(22)
-      text: view.modified ? view.strings.t("settings.modified") : view.searching ? view.strings.t("settings.found") : view.strings.t("page." + view.page)
+      text: view.favorites ? view.strings.t("starred.title") : view.modified ? view.strings.t("settings.modified") : view.searching ? view.strings.t("settings.found") : view.strings.t("page." + view.page)
       font { pixelSize: Style.font.heading; weight: Font.DemiBold }
     }
     Label {
       id: about
       anchors { left: title.left; right: tools.left; rightMargin: Style.space(12); top: title.bottom; topMargin: Style.space(3) }
       elide: Text.ElideRight
-      text: view.searching ? view.hits.length ? view.strings.t("settings.found.about") : view.modified && !search.text.trim() ? view.strings.t("settings.defaults") : view.strings.t("settings.found.none").arg(search.text.trim()) : special.item && special.item.about || view.strings.t("page." + view.page + ".about")
+      text: view.favorites && !view.hits.length ? view.strings.t("starred.hint") : view.searching ? view.hits.length ? view.strings.t("settings.found.about") : view.modified && !search.text.trim() ? view.strings.t("settings.defaults") : view.strings.t("settings.found.none").arg(search.text.trim()) : special.item && special.item.about || view.strings.t("page." + view.page + ".about")
       opacity: Meridian.soft
       font.pixelSize: Style.font.bodySmall
     }
@@ -180,7 +183,8 @@ Item {
       anchors { right: parent.right; rightMargin: view.inset }
       y: Style.space(24)
       spacing: Style.space(6)
-      Button_ { text: view.strings.t(view.modified ? "settings.back" : "settings.modified"); onPressed: view.modified = !view.modified }
+      Round { size: Style.space(34); icon: Icons.star; on: view.favorites; onPressed: { view.modified = false; view.favorites = !view.favorites } }
+      Button_ { text: view.strings.t(view.modified ? "settings.back" : "settings.modified"); onPressed: { view.favorites = false; view.modified = !view.modified } }
       Button_ { visible: view.changedHere && !view.searching && view.page !== "looks"; text: view.strings.t("settings.reset"); onPressed: Prefs.reset(view.here) }
       Round { size: Style.space(34); icon: Icons.undo; iconSize: Style.space(15); enabled: view.history.past.length > 0; onPressed: view.history.undo() }
       Round {
@@ -207,7 +211,7 @@ Item {
           active: !view.searching
           visible: active && !!item
           width: parent.width
-          sourceComponent: ({ looks: looks, sky: sky, launcher: pins, text: faces, icons: icons, logo: logo, items: items, cities: cities, keys: chords, bar: edge })[view.page] || null
+          sourceComponent: ({ day: dayStudio, controls: mixer, popup: indicator, looks: looks, sky: sky, launcher: pins, text: faces, icons: icons, logo: logo, items: items, cities: cities, keys: chords, bar: edge })[view.page] || null
         }
         Repeater {
           id: rows
@@ -244,16 +248,32 @@ Item {
       opacity: 0.18
     }
 
+    Component { id: dayStudio; DayPart { strings: view.strings } }
+    Component { id: mixer; MixerPart { strings: view.strings } }
+    Component {
+      id: indicator
+      Row {
+        Button_ { text: view.strings.t("option.try"); onPressed: Osd.open(JSON.stringify({ icon: "volume", value: 68, duration: 2400 })) }
+      }
+    }
     Component { id: looks; LooksPart { strings: view.strings } }
     Component { id: sky; SkyPart { strings: view.strings } }
     Component { id: pins; PinsPart { strings: view.strings } }
     Component { id: faces; FacesPart { strings: view.strings } }
-    Component { id: icons; IconsPart { strings: view.strings; host: view.host; active: view.active } }
+    Component { id: icons; IconsPart { strings: view.strings; host: view.host; active: view.active; dialogParent: view } }
     Component { id: logo; LogoPart { strings: view.strings } }
-    Component { id: items; ItemsPart { strings: view.strings; active: view.active; onTurn: function(to) { view.turn(to) } } }
+    Component {
+      id: items
+      ItemsPart {
+        strings: view.strings
+        active: view.active
+        onTurn: function(to) { view.turn(to) }
+        onInspect: function(item) { keys.asked = item; view.reveal(item, true) }
+      }
+    }
     Component { id: cities; CitiesPart { strings: view.strings; onDone: Meridian.rest(); onEscaped: view.host.close() } }
     Component { id: chords; KeysPart { strings: view.strings } }
     Component { id: ownKeys; OwnKeys { strings: view.strings; bound: special.item && special.item.bound || ({}) } }
-    Component { id: edge; Setting { title: view.strings.t("bar.edge"); Choice { options: ["top", "bottom", "left", "right"].map(function(edge) { return [edge, view.strings.t("bar.edge." + edge)] }); value: view.host.edge; onChosen: function(value) { Meridian.moveBar(value) } } } }
+    Component { id: edge; DisplayPart { strings: view.strings; edge: view.host.edge } }
   }
 }

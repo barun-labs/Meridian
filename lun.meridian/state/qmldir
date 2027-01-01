@@ -6,3 +6,5 @@ singleton Apps 2.0 Apps.qml
 singleton Controls 2.0 Controls.qml
 singleton Load 2.0 Load.qml
 singleton Osd 2.0 Osd.qml
+singleton Focus 2.0 Focus.qml
+singleton Countdown 2.0 Countdown.qml

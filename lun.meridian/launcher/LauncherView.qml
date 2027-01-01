@@ -11,6 +11,7 @@ import "../model/Launcher.js" as Model
 import "../model/Settings.js" as Choices
 import "../model/Pages.js" as Pages
 import "../model/Title.js" as Title
+import "../model/Layouts.js" as Layouts
 
 // The launcher: apps, open windows, sums, Meridian's panels and every entry of
 // Omarchy's menu, from one field. Empty, it shows what is opened most.
@@ -18,6 +19,7 @@ Item {
   id: view
   required property var host
   required property bool active
+  property bool priming: false
   readonly property var strings: host.strings
   readonly property int inset: Style.space(14)
   readonly property int columns: Prefs.launcherColumns
@@ -45,7 +47,7 @@ Item {
   // it showed, so it closes as it was and opens with little to change.
   property var windows: []
   property var favourites: []
-  readonly property var runs: active ? running() : null
+  readonly property var runs: active && (searching || Prefs.launcherFill === "frequent") ? running() : null
   onRunsChanged: if (runs) windows = runs
   readonly property var history: Prefs.launcherHistory ? used : ({})
   readonly property var catalogue: {
@@ -56,12 +58,17 @@ Item {
     }) : []
   }
   readonly property string runningIds: windows.map(function(window) { return window.id }).join("\n")
-  readonly property var liked: active && !searching ? Model.grid(catalogue, Prefs.launcherPins, Prefs.launcherFill, history, runningIds.split("\n"), Date.now(), cells) : null
-  onLikedChanged: if (liked) { favourites = liked; index = Math.max(0, Math.min(index, liked.length - 1)) }
+  // Load app pictures while the stage draws its warm-up frame. Keep the same
+  // delegates on re-open if the ordering and catalogue entries still match.
+  readonly property var liked: (active || priming) && !searching ? Model.grid(catalogue, Prefs.launcherPins, Prefs.launcherFill, history, runningIds.split("\n"), Date.now(), cells) : null
+  onLikedChanged: if (liked) {
+    if (liked.length !== favourites.length || liked.some(function(app, i) { return app !== view.favourites[i] })) favourites = liked
+    index = Math.max(0, Math.min(index, liked.length - 1))
+  }
   function running() {
     return Hyprland.toplevels.values.filter(function(window) { return !!window && !!window.wayland }).map(function(window) {
       var app = Apps.who(window)
-      return { id: app.id, address: window.address, title: Title.clean(window.title), app: app.name, icon: Apps.picture(app), glyph: app.sign, space: window.workspace ? window.workspace.id : 0 }
+      return { id: app.id, address: window.address, title: Prefs.presentation ? app.name : Title.clean(window.title), app: app.name, icon: Apps.picture(app), glyph: app.sign, space: window.workspace ? window.workspace.id : 0 }
     })
   }
   readonly property string currentApp: searching ? (results[index] && results[index].kind === "app" ? results[index].key : "") : (favourites[index] ? favourites[index].id : "")
@@ -102,7 +109,34 @@ Item {
       return { kind: "look", key: look.id, title: name, note: look.own ? strings.t("looks.own") : "", glyph: Icons.looks, values: look.values, score: typed ? Model.match(name, typed) : 1, at: at }
     }).filter(function(row) { return row.score > 0 }).sort(function(a, b) { return b.score - a.score || a.at - b.at })
   }
-  readonly property var matches: !searching ? [] : choosingLook ? looks() : Model.ranked(query, candidates, finds("windows") ? windows : [], 24, finds("web"), Prefs.launcherOrder === "grouped" ? Prefs.launcherFinds.split(" ") : null)
+  readonly property var quick: {
+    if (!searching || !finds("panels")) return []
+    var text = query.toLowerCase()
+    if (/^day( |$)/.test(text)) {
+      var term = text.slice(3).trim()
+      return Layouts.catalogue(Prefs.layouts, strings).filter(function(entry) {
+        return !term || entry.name.toLowerCase().indexOf(term) >= 0 || entry.id.slice(6) === term
+      }).map(function(entry) {
+        return { kind: "layout", key: entry.id, title: entry.name, note: strings.t("launcher.layoutHint"), glyph: Icons.calendar, values: entry.values }
+      })
+    }
+    var match = /^focus(?: (\d{1,3}))?$/.exec(text)
+    if (match || /^(pause|resume|end) focus$/.test(text) || text === "break") {
+      var rows = [], minutes = match && match[1] ? Number(match[1]) : Prefs.focusMinutes
+      function add(action, title) { rows.push({ kind: "timer", key: action, title: title, glyph: Icons.coffee, minutes: minutes }) }
+      if (Focus.active) {
+        if (text !== "end focus") add("toggle", strings.t(Focus.running ? "launcher.pause" : "launcher.go"))
+        add("finish", strings.t("launcher.stop"))
+      } else if (match && minutes >= 1 && minutes <= 120) add("start", strings.t("launcher.focus").arg(minutes))
+      else if (text === "break") add("break", strings.t("launcher.break"))
+      return rows
+    }
+    if (text === "restore app icons" || text === "remove icons") return [{ kind: "panel", key: "settings/icons", title: strings.t("launcher.resetIcons"), glyph: Icons.packs }]
+    if (text === "edit clock") return [{ kind: "panel", key: "settings/clock", title: strings.t("page.clock"), glyph: Icons.clock }]
+    if (text === "presentation") return [{ kind: "privacy", key: "mask", title: strings.t("launcher.privacyToggle"), glyph: Icons.windows }]
+    return []
+  }
+  readonly property var matches: !searching ? [] : choosingLook ? looks() : quick.concat(Model.ranked(query, candidates, finds("windows") ? windows : [], 24, finds("web"), Prefs.launcherOrder === "grouped" ? Prefs.launcherFinds.split(" ") : null)).slice(0, 24)
   readonly property var results: matches.filter(function(row) {
     return row.kind !== "menu" || (row.needs.every(function(test) { return view.known[test] === true }) && (!row.unless || view.known[row.unless] === false))
   })
@@ -180,6 +214,16 @@ Item {
   function run(row) {
     if (!row) return
     if (row.kind === "menu" && Model.final(row.key) && armed !== row.key) { selected = row; armed = row.key; return }
+    if (row.kind === "layout") { Prefs.change(row.values); Meridian.open("clock"); return }
+    if (row.kind === "privacy") { Prefs.put("presentation", !Prefs.presentation); host.close(); return }
+    if (row.kind === "timer") {
+      if (row.key === "start") Focus.start(row.minutes)
+      else if (row.key === "finish") Focus.finish()
+      else if (row.key === "break") Focus.takeBreak()
+      else Focus.toggle()
+      host.close()
+      return
+    }
     if (row.kind === "look") { host.close(); Prefs.wear(row.values); return }
     if (row.kind === "panel") { Meridian.openAt.apply(Meridian, row.key.split("/")); return }
     if (row.kind === "web") { host.close(); Quickshell.execDetached(["xdg-open", web + encodeURIComponent(row.key)]); return }

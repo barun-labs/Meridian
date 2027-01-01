@@ -44,8 +44,8 @@ Ui.WidgetButton {
     property alias text: words.text
     property bool hot: false
     property string widest: "00"
-    spacing: Look.pad(3)
-    Icon { visible: !button.host.vertical; anchors.verticalCenter: parent.verticalCenter; size: Math.round(Look.icon * 0.86); text: parent.sign; color: parent.hot ? button.activeColor : button.foreground; opacity: 0.8 }
+    spacing: Look.pad(button.host.treatment === "inherit" ? 3 : button.host.itemGap)
+    Icon { visible: !button.host.vertical; anchors.verticalCenter: parent.verticalCenter; size: button.host.treatment === "inherit" ? Math.round(Look.icon * 0.86) : Look.sized(button.host.itemIcon); text: parent.sign; color: parent.hot ? button.activeColor : button.foreground; opacity: 0.8 }
     Words { id: words; anchors.verticalCenter: parent.verticalCenter; width: Math.max(implicitWidth, Math.ceil(room.advanceWidth)); color: parent.hot ? button.activeColor : button.foreground; font { pixelSize: Look.barSmall; weight: Look.barStrong } }
     // The width a longer figure needs, so that the bar does not move with each reading.
     TextMetrics { id: room; font: words.font; text: parent.widest }
@@ -97,7 +97,7 @@ Ui.WidgetButton {
     id: marks
     anchors.centerIn: parent
     columns: button.host.vertical ? 1 : 10
-    columnSpacing: Look.pad(button.shows.length > 2 ? 9 : 5)
+    columnSpacing: Look.pad(button.host.treatment === "inherit" ? (button.shows.length > 2 ? 9 : 5) : button.host.itemGap)
     rowSpacing: Look.pad(6)
     verticalItemAlignment: Grid.AlignVCenter
     horizontalItemAlignment: Grid.AlignHCenter

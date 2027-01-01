@@ -111,6 +111,17 @@ function programs(round, windows, called, shell, last) {
 // A smooth line through `values` (0 to 1, oldest first, the last at the right
 // edge) as an SVG path, `count` values wide, and the hill under it. It never swings
 // past a value: the slopes are held to Fritsch and Carlson's limit.
+function histogram(values, count, width, height) {
+  if (!count || width <= 0 || height <= 0) return { line: "", hill: "" }
+  var dx = width / count, w = Math.max(dx * 0.65, dx - 2), path = ""
+  var data = values.slice(-count)
+  for (var i = 0; i < data.length; i++) {
+    var x = (count - data.length + i) * dx, y = height * (1 - Math.min(1, Math.max(0, data[i])))
+    path += "M" + x + " " + height + "V" + y + "h" + w + "V" + height + "Z"
+  }
+  return { line: "", hill: path }
+}
+
 function curve(values, count, width, height) {
   var n = values.length
   if (n < 2) return { line: "", hill: "" }
@@ -134,5 +145,5 @@ function push(history, value, length) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  cpu: cpu, cpuShare: cpuShare, memory: memory, network: network, rate: rate, size: size, cores: cores, round: round, programs: programs, curve: curve, push: push
+  cpu: cpu, cpuShare: cpuShare, memory: memory, network: network, rate: rate, size: size, cores: cores, round: round, programs: programs, curve: curve, histogram: histogram, push: push
 }

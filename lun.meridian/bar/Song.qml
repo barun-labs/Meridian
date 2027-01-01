@@ -14,8 +14,8 @@ Item {
   readonly property var player: Controls.player
   readonly property bool there: !!player
   readonly property bool upright: host.vertical
-  readonly property string title: player ? player.trackTitle || player.identity : ""
-  readonly property string artist: player ? player.trackArtist || "" : ""
+  readonly property string title: Prefs.presentation ? host.strings.t("media.private") : player ? player.trackTitle || player.identity : ""
+  readonly property string artist: !Prefs.presentation && player ? player.trackArtist || "" : ""
   implicitWidth: !there ? 0.01 : upright ? host.barSize : line.width
   implicitHeight: !there ? 0.01 : upright ? line.height : host.barSize
   visible: there
@@ -58,7 +58,7 @@ Item {
         width: button.side; height: button.side
         scale: button.pressScale
         Rectangle { id: shape; anchors.fill: parent; radius: Look.sized(5); visible: false; layer.enabled: true }
-        Ui.SizedImage { id: art; anchors.fill: parent; crop: true; cache: false; visible: Prefs.songCover && status === Image.Ready; url: Prefs.songCover && root.player ? root.player.trackArtUrl || "" : ""; opacity: button.playing ? 1 : 0.5; layer.enabled: visible; layer.effect: MultiEffect { maskEnabled: true; maskSource: shape; maskThresholdMin: 0.5; maskSpreadAtMin: 1 } }
+        Ui.SizedImage { id: art; anchors.fill: parent; crop: true; cache: false; visible: !Prefs.presentation && Prefs.songCover && status === Image.Ready; url: !Prefs.presentation && Prefs.songCover && root.player ? root.player.trackArtUrl || "" : ""; opacity: button.playing ? 1 : 0.5; layer.enabled: visible; layer.effect: MultiEffect { maskEnabled: true; maskSource: shape; maskThresholdMin: 0.5; maskSpreadAtMin: 1 } }
         Icon { visible: !art.visible; anchors.centerIn: parent; size: Look.icon; text: button.playing ? Icons.music : Icons.pause; color: button.foreground }
       }
       Words { id: name; visible: !root.upright; anchors.verticalCenter: parent.verticalCenter; x: cover.x + cover.width + Look.pad(8); width: Math.min(implicitWidth, button.words); elide: Text.ElideRight; text: root.title; color: button.foreground; font.weight: Look.barStrong; opacity: button.playing ? 1 : Meridian.soft }

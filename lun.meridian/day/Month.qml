@@ -11,6 +11,10 @@ Column {
   property int months: 0
   property real cell: 30
   property color accent
+  property int pickedYear: -1
+  property int pickedMonth: -1
+  property int pickedDay: -1
+  signal dayPicked(int year, int month, int day)
   readonly property int firstDay: ({ monday: 1, sunday: 0, saturday: 6 })[Prefs.weekStart] ?? Meridian.locale.firstDayOfWeek % 7
   readonly property int gutter: Prefs.weekNumbers ? Style.space(24) : 0
   readonly property var grid: Day.month(Meridian.year, Meridian.month, months, firstDay)
@@ -62,21 +66,24 @@ Column {
         required property int index
         required property int modelData
         readonly property bool today: month.months === 0 && modelData === Meridian.day
+        readonly property bool selected: modelData > 0 && month.grid.year === month.pickedYear && month.grid.month === month.pickedMonth && modelData === month.pickedDay
         width: month.cell
         height: Style.space(24)
         Rectangle {
-          visible: parent.today
+          visible: parent.today || parent.selected
           anchors.centerIn: parent
           width: Style.space(26); height: Style.space(22); radius: height / 2
-          color: month.accent
+          color: parent.selected ? Meridian.accent : month.accent
+          opacity: parent.selected ? 1 : 0.7
         }
         Label {
           anchors.centerIn: parent
           text: parent.modelData || ""
-          color: parent.today ? Meridian.accentInk : Commons.Color.popups.text
-          opacity: parent.today ? 1 : (parent.index + month.firstDay) % 7 % 6 === 0 ? Meridian.soft - 0.08 : 0.95
-          font { pixelSize: Style.font.bodySmall; weight: parent.today ? Font.Bold : Font.Normal; features: ({ tnum: 1 }) }
+          color: (parent.today || parent.selected) ? Meridian.accentInk : Commons.Color.popups.text
+          opacity: parent.today || parent.selected ? 1 : (parent.index + month.firstDay) % 7 % 6 === 0 ? Meridian.soft - 0.08 : 0.95
+          font { pixelSize: Style.font.bodySmall; weight: parent.today || parent.selected ? Font.Bold : Font.Normal; features: ({ tnum: 1 }) }
         }
+        Press { anchors.fill: parent; enabled: parent.modelData > 0; onPressed: month.dayPicked(month.grid.year, month.grid.month, parent.modelData) }
       }
     }
    }
